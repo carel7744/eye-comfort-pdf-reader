@@ -168,8 +168,9 @@ export class Viewer {
     this.relayout();
     this.observe();
     this.goToPage(initialPage, false);
-    const toc = await this.readToc(doc);
-    return { numPages: doc.numPages, toc };
+    // The outline of a big textbook can hold thousands of entries; reading it
+    // must never hold the document back. Callers fetch it with `loadToc()`.
+    return { numPages: doc.numPages, toc: [] };
   }
 
   private createSlot(index: number): Slot {
@@ -272,7 +273,7 @@ export class Viewer {
         slot.wrap.style.width = `${width}px`;
         slot.wrap.style.height = `${height}px`;
       }
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = outputScale(width, height);
       const canvas = slot.canvas ?? document.createElement("canvas");
       canvas.className = "page__canvas";
       canvas.width = Math.floor(width * dpr);
@@ -286,12 +287,14 @@ export class Viewer {
       const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) return;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({
         canvasContext: ctx,
         viewport,
-        transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0],
+        transform: [dpr, 0, 0, dpr, 0, 0],
       }).promise;
       if (token !== `${slot.index}:${this.scale}`) return;
 
@@ -741,6 +744,10 @@ export class Viewer {
 
   /* ---------------- table of contents ---------------- */
 
+  async loadToc(): Promise<TocNodeLike[]> {
+    return this.pdf ? this.readToc(this.pdf) : [];
+  }
+
   private async readToc(doc: PDFDocumentProxy): Promise<TocNodeLike[]> {
     try {
       const outline = await doc.getOutline();
@@ -792,6 +799,18 @@ export class Viewer {
     }
     this.current = 1;
   }
+}
+
+/**
+ * Backing-store scale for a page canvas. Always at least 2x (supersampling
+ * keeps small text crisp even on a 100 % display), up to 3x, and reduced only
+ * when a single page would exceed the pixel budget.
+ */
+export function outputScale(width: number, height: number): number {
+  const wanted = Math.min(3, Math.max(window.devicePixelRatio || 1, 2));
+  const budget = 20_000_000; // pixels per page canvas
+  const fit = Math.sqrt(budget / Math.max(1, width * height));
+  return Math.max(1, Math.min(wanted, fit));
 }
 
 export interface TocNodeLike { title: string; page: number | null; items: TocNodeLike[] }
