@@ -5,11 +5,12 @@
 //! tested core crate. The PDF file itself is only ever read, never written.
 
 use reader_core::{
-    codec, docs, err, marks,
+    codec, docs, err, files::check_pdf, marks,
     model::{DocHit, DocMarks, Document, Flashcard, Highlight, Note, Session, Settings, StatsSummary, Stroke, StudyHit},
     search, study, Store,
 };
 use serde::Serialize;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{ipc::Response, State};
@@ -17,16 +18,12 @@ use tauri::{ipc::Response, State};
 pub struct AppState {
     pub store: Mutex<Store>,
     pub data_dir: PathBuf,
-}
-
-type Res<T> = Result<T, String>;
-
-impl AppState {
-    /// Lock the store and run one core operation, mapping its error to text.
-    fn with<T, E: std::fmt::Display>(&self, f: impl FnOnce(&Store) -> Result<T, E>) -> Res<T> {
-        let store = self.store.lock().map_err(|_| "database lock poisoned".to_string())?;
-        f(&store).map_err(err)
-    }
+    /// Set when the library had to be recovered/migrated; shown once to the user.
+    pub startup_notice: Option<String>,
+    /// PDF passed on the command line (`Lumen.exe book.pdf`, "Open with"), handed out once.
+    pub launch_file: Mutex<Option<String>>,
+    /// Paths the user picked in a native *Save as* dialog. Only these may be written.
+    pub save_paths: Mutex<HashSet<PathBuf>>,
 }
 
 #[derive(Serialize)]
@@ -43,6 +40,8 @@ pub struct AppInfo {
     pub version: String,
     pub data_dir: String,
     pub database: String,
+    pub backups: String,
+    pub startup_notice: Option<String>,
 }
 
 fn file_title(path: &Path) -> String {
@@ -63,7 +62,15 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         data_dir: state.data_dir.to_string_lossy().to_string(),
         database: state.data_dir.join("reader.db").to_string_lossy().to_string(),
+        backups: state.data_dir.join("backups").to_string_lossy().to_string(),
+        startup_notice: state.startup_notice.clone(),
     }
+}
+
+/// The PDF this process was started with (command line / "Open with"), once.
+#[tauri::command]
+pub fn launch_file(state: State<'_, AppState>) -> Option<String> {
+    state.launch_file.lock().ok().and_then(|mut slot| slot.take())
 }
 
 /// Native "open PDF" dialog. Returns the chosen path (the caller then reads it).
@@ -83,32 +90,47 @@ pub async fn pick_pdf(app: tauri::AppHandle) -> Res<Option<String>> {
 /// Register a document path and hand back its bytes for PDF.js.
 #[tauri::command]
 pub fn read_document(path: String) -> Res<Response> {
-    let p = PathBuf::from(&path);
+    let p = check_pdf(&path)?;
     let bytes = std::fs::read(&p).map_err(|e| format!("Cannot read {path}: {e}"))?;
     Ok(Response::new(bytes))
 }
 
 /// Native "save as" dialog used by exports (Markdown, CSV, annotated PDF).
 #[tauri::command]
-pub async fn pick_save_path(app: tauri::AppHandle, default_name: String) -> Res<Option<String>> {
+pub async fn pick_save_path(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    default_name: String,
+) -> Res<Option<String>> {
     use tauri_plugin_dialog::DialogExt;
     let file = app
         .dialog()
         .file()
         .set_file_name(&default_name)
         .blocking_save_file();
-    Ok(file
-        .and_then(|p| p.into_path().ok())
-        .map(|p| p.to_string_lossy().to_string()))
+    let chosen = file.and_then(|p| p.into_path().ok());
+    if let Some(path) = &chosen {
+        if let Ok(mut allowed) = state.save_paths.lock() {
+            allowed.insert(path.clone());
+        }
+    }
+    Ok(chosen.map(|p| p.to_string_lossy().to_string()))
+}
+
+/// Only paths the user chose in the native Save dialog may be written.
+fn ensure_save_allowed(state: &AppState, path: &str) -> Res<()> {
+    let allowed = state.save_paths.lock().map_err(|_| "save list unavailable".to_string())?;
+    if allowed.contains(&PathBuf::from(path)) {
+        Ok(())
+    } else {
+        Err("Refusing to write: this location was not chosen in a Save dialog.".into())
+    }
 }
 
 /// Metadata for a path without loading the whole file into the webview.
 #[tauri::command]
 pub fn inspect_document(path: String) -> Res<OpenedFile> {
-    let p = PathBuf::from(&path);
-    if !p.is_file() {
-        return Err(format!("File not found: {path}"));
-    }
+    let p = check_pdf(&path)?;
     Ok(OpenedFile {
         title: file_title(&p),
         size_bytes: file_size(&p),
@@ -285,12 +307,14 @@ pub fn stats_summary(state: State<'_, AppState>, today: String, window_days: i64
 /// Write a binary file chosen by the user (annotated PDF export).
 /// The payload arrives base64-encoded because the IPC channel is JSON.
 #[tauri::command]
-pub fn save_bytes(path: String, data_base64: String) -> Res<usize> {
+pub fn save_bytes(state: State<'_, AppState>, path: String, data_base64: String) -> Res<usize> {
+    ensure_save_allowed(&state, &path)?;
     codec::write_base64_file(Path::new(&path), &data_base64)
 }
 
 /// Write a text file chosen by the user (Markdown / CSV export).
 #[tauri::command]
-pub fn save_text_file(path: String, contents: String) -> Res<()> {
+pub fn save_text_file(state: State<'_, AppState>, path: String, contents: String) -> Res<()> {
+    ensure_save_allowed(&state, &path)?;
     std::fs::write(&path, contents).map_err(|e| format!("Cannot write {path}: {e}"))
 }

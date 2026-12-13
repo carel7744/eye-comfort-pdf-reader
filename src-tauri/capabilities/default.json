@@ -1,1 +1,11 @@
-{"$schema":"../gen/schemas/desktop-schema.json","description":"Default capabilities for the main window","identifier":"default","permissions":["core:default","dialog:allow-open","dialog:allow-save"],"windows":["main"]}
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "description": "Main window: core IPC only. Native dialogs are opened by Rust commands (pick_pdf / pick_save_path), so the webview is not granted dialog access.",
+  "identifier": "default",
+  "permissions": [
+    "core:default"
+  ],
+  "windows": [
+    "main"
+  ]
+}

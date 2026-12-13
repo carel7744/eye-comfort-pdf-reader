@@ -6,6 +6,7 @@
  * localStorage implementation so the interface stays fully usable.
  */
 
+import { fold } from "./textfold";
 import { DEFAULT_SETTINGS } from "./types";
 import type {
   DocHit, DocMarks, DocumentRecord, Flashcard, Highlight, Note, Session,
@@ -13,11 +14,13 @@ import type {
 } from "./types";
 
 export interface OpenedFile { path: string; title: string; sizeBytes: number }
-export interface AppInfo { version: string; dataDir: string; database: string }
+export interface AppInfo { version: string; dataDir: string; database: string; backups?: string; startupNotice?: string | null }
 
 export interface Bridge {
   readonly kind: "tauri" | "web";
   appInfo(): Promise<AppInfo>;
+  /** PDF this process was launched with (command line / "Open with"), once. */
+  launchFile(): Promise<string | null>;
   pickPdf(): Promise<string | null>;
   readDocument(path: string): Promise<ArrayBuffer>;
   inspectDocument(path: string): Promise<OpenedFile>;
@@ -92,6 +95,7 @@ function toBase64(bytes: Uint8Array): string {
 const tauriBridge: Bridge = {
   kind: "tauri",
   appInfo: () => call<AppInfo>("app_info"),
+  launchFile: () => call<string | null>("launch_file"),
   pickPdf: () => call<string | null>("pick_pdf"),
   readDocument: async (path) => toArrayBuffer(await call<unknown>("read_document", { path })),
   inspectDocument: (path) => call<OpenedFile>("inspect_document", { path }),
@@ -186,6 +190,7 @@ function webDocId(path: string): string {
 const webBridge: Bridge = {
   kind: "web",
   appInfo: async () => ({ version: "web-preview", dataDir: "localStorage", database: "localStorage" }),
+  launchFile: async () => null,
   pickPdf: async () => null, // the web preview uses the file input instead
   readDocument: async () => {
     throw new Error("Reopening files from disk needs the desktop app");
@@ -301,39 +306,39 @@ const webBridge: Bridge = {
   },
   searchDoc: async (docId, query) => {
     const marks = await webBridge.loadMarks(docId);
-    const needle = query.trim().toLowerCase();
+    const needle = fold(query);
     if (!needle) return [];
     const hits: DocHit[] = [];
     for (const h of marks.highlights) {
-      if (`${h.text} ${h.note ?? ""}`.toLowerCase().includes(needle)) {
+      if (fold(`${h.text} ${h.note ?? ""}`).includes(needle)) {
         hits.push({ kind: "highlight", page: h.page, snippet: h.text, color: h.color });
       }
     }
     for (const n of marks.notes) {
-      if (n.body.toLowerCase().includes(needle)) hits.push({ kind: "note", page: n.page, snippet: n.body });
+      if (fold(n.body).includes(needle)) hits.push({ kind: "note", page: n.page, snippet: n.body });
     }
     return hits.sort((a, b) => a.page - b.page);
   },
   searchAll: async (query, limit) => {
-    const needle = query.trim().toLowerCase();
+    const needle = fold(query);
     if (!needle) return [];
     const docs = readJson<DocumentRecord[]>(LS.docs, []);
     const hits: StudyHit[] = [];
     for (const doc of docs) {
       const marks = await webBridge.loadMarks(doc.id);
       for (const h of marks.highlights) {
-        if (h.text.toLowerCase().includes(needle)) {
+        if (fold(h.text).includes(needle)) {
           hits.push({ kind: "highlight", docId: doc.id, docTitle: doc.title, page: h.page, snippet: h.text });
         }
       }
       for (const n of marks.notes) {
-        if (n.body.toLowerCase().includes(needle)) {
+        if (fold(n.body).includes(needle)) {
           hits.push({ kind: "note", docId: doc.id, docTitle: doc.title, page: n.page, snippet: n.body });
         }
       }
     }
     for (const card of readJson<Flashcard[]>(LS.cards, [])) {
-      if (`${card.front} ${card.back}`.toLowerCase().includes(needle)) {
+      if (fold(`${card.front} ${card.back}`).includes(needle)) {
         hits.push({ kind: "card", docId: card.docId ?? "", docTitle: card.source || "Flashcards", page: card.page ?? 0, snippet: card.front });
       }
     }

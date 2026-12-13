@@ -2,6 +2,7 @@
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "./bridge";
+import type { AppInfo } from "./bridge";
 import { DEFAULT_SETTINGS } from "./types";
 import type {
   Bookmark, DocMarks, DocumentRecord, Flashcard, Highlight, Marker, MarkerKind, Note,
@@ -76,7 +77,7 @@ export const state = {
   doc: null as OpenDoc | null,
   cards: [] as Flashcard[],
   stats: null as StatsSummary | null,
-  appInfo: { version: "", dataDir: "", database: "" },
+  appInfo: { version: "", dataDir: "", database: "", backups: "", startupNotice: null } as AppInfo,
   viewerScale: 1,
   brushColor: "#d64545",
   brushWidth: 3,
