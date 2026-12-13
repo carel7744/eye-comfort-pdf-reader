@@ -1,6 +1,6 @@
 [package]
 name = "reader-core"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Persistence and study-data core for the Eye-Comfort PDF Study Reader"
 license = "MIT"

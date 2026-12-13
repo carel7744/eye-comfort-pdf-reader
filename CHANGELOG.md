@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.1 — 2026-12-13
+
+Fixes from the first real run on Windows.
+
+### Fixed
+- **Opened PDF looked like nothing had opened**: pages rendered, but the
+  welcome card stayed on top, the reading dock stayed hidden and the side
+  panels said "no document". The document was only registered after the whole
+  outline (table of contents) had been read, so a large textbook held it back,
+  and any failing step left the app half-open. The welcome card now goes away
+  as soon as pages exist, the document is registered immediately, the outline
+  loads in the background, and a failing step shows its real error message.
+- **Statistics panel looped forever**: rendering it requested fresh numbers,
+  which re-rendered it, which requested them again. It now fetches once when it
+  opens.
+- **Side panels rebuilt on every page change**, resetting their scroll position
+  and freezing on thousands of contents rows. Only the "current page" marker
+  moves now, and the scroll position survives re-renders.
+- **Soft text**: pages are rendered at 2–3× the display resolution (capped by
+  a 20 MP per-page budget) with high-quality smoothing, and thumbnails at 2×
+  their previous resolution.
+
 ## 1.0.0 — 2026-12-13
 
 A full rebuild of the reader. The 0.x line stored whole documents as JSON
