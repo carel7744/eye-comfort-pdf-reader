@@ -18,7 +18,7 @@
 .pages {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: safe center; /* a page wider than the window scrolls instead of being clipped */
   gap: var(--page-gap, 24px);
   padding: 22px 24px 120px;
   min-height: 100%;
@@ -282,3 +282,12 @@ body[data-focus="true"] .dock:hover { opacity: 1; }
 .pages { max-width: calc(100% - 0px); }
 
 .viewport[data-width="narrow"] .page { max-width: 720px; }
+
+/* A page that could not be rendered: visible, clickable, never a silent blank. */
+.page__ph--error {
+  display: grid;
+  place-items: center;
+  color: var(--danger, #d17d7d);
+  cursor: pointer;
+  font-weight: 600;
+}
