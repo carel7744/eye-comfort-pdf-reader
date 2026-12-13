@@ -115,6 +115,13 @@ jobs:
         run: |
           find . -mindepth 2 -name '*.msi' -exec mv {} . \;
           find . -mindepth 2 -name '*.exe' -exec mv {} . \;
+          # softprops/action-gh-release turns spaces into dots in asset names,
+          # so rename first: the checksum manifest must name the files people
+          # actually download.
+          for f in ./*.msi ./*.exe; do
+            [ -e "$f" ] || continue
+            mv "$f" "$(printf '%s' "$f" | tr ' ' '.')"
+          done
           ls -la
           sha256sum ./*.msi ./*.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
@@ -176,6 +183,13 @@ jobs:
         run: |
           find . -mindepth 2 -name '*.msi' -exec mv {} . \;
           find . -mindepth 2 -name '*.exe' -exec mv {} . \;
+          # softprops/action-gh-release turns spaces into dots in asset names,
+          # so rename first: the checksum manifest must name the files people
+          # actually download.
+          for f in ./*.msi ./*.exe; do
+            [ -e "$f" ] || continue
+            mv "$f" "$(printf '%s' "$f" | tr ' ' '.')"
+          done
           ls -la
           sha256sum ./*.msi ./*.exe > SHA256SUMS.txt
           cat SHA256SUMS.txt
