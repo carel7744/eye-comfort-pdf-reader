@@ -36,18 +36,28 @@ export const clamp = (n: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, n));
 
 export function debounce<T extends (...args: never[]) => void>(fn: T, ms: number): T & { flush(): void; cancel(): void } {
-  let handle: number | undefined;
+  let handle: ReturnType<typeof setTimeout> | undefined;
   let lastArgs: unknown[] = [];
+  let pending = false;
   const wrapped = ((...args: never[]) => {
     lastArgs = args;
-    window.clearTimeout(handle);
-    handle = window.setTimeout(() => fn(...(lastArgs as never[])), ms);
+    pending = true;
+    clearTimeout(handle);
+    handle = setTimeout(() => {
+      pending = false;
+      fn(...(lastArgs as never[]));
+    }, ms);
   }) as T & { flush(): void; cancel(): void };
   wrapped.flush = () => {
-    window.clearTimeout(handle);
+    clearTimeout(handle);
+    if (!pending) return;
+    pending = false;
     fn(...(lastArgs as never[]));
   };
-  wrapped.cancel = () => window.clearTimeout(handle);
+  wrapped.cancel = () => {
+    pending = false;
+    clearTimeout(handle);
+  };
   return wrapped;
 }
 

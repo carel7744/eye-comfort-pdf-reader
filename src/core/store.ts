@@ -8,6 +8,7 @@ import type {
   Settings, StatsSummary, Stroke, StudyHit,
 } from "./types";
 import { debounce, todayLocal, uid } from "./utils";
+import { sameCoverage } from "./geometry";
 
 export type PanelName = "pages" | "contents" | "highlights" | "notes" | "cards" | "stats" | "library" | "search";
 export type Tool = "none" | "pen" | "highlighter" | "eraser";
@@ -29,6 +30,7 @@ export interface SelectionState {
   text: string;
   rects: import("./types").Rect[];
   page: number;
+  parts: { page: number; rects: import("./types").Rect[]; text: string }[];
   anchor: { left: number; top: number; width: number };
 }
 
@@ -99,9 +101,77 @@ export const state = {
   } as UiState,
 };
 
+/* ---------------- durable write queue ---------------- */
+
+type WriteJob = { label: string; run: () => Promise<unknown>; done: (ok: boolean) => void };
+const writeQueue: WriteJob[] = [];
+let writing = false;
+let onPersistError: (label: string, error: unknown) => void = () => {};
+export const persistState = { failed: 0, pending: 0 };
+
+export function setPersistErrorHandler(handler: (label: string, error: unknown) => void): void {
+  onPersistError = handler;
+}
+
+/**
+ * Every user-data write goes through this queue.
+ *  - Writes run strictly in order (a save followed by a delete of the same row
+ *    can never be reordered by the IPC layer).
+ *  - A failing write is retried with back-off; if it still fails the user is
+ *    told, instead of the change silently living only in memory.
+ */
+export function persist(label: string, run: () => Promise<unknown>): Promise<boolean> {
+  return new Promise((resolve) => {
+    writeQueue.push({ label, run, done: resolve });
+    persistState.pending = writeQueue.length;
+    void drain();
+  });
+}
+
+async function drain(): Promise<void> {
+  if (writing) return;
+  writing = true;
+  try {
+    for (let job = writeQueue.shift(); job; job = writeQueue.shift()) {
+      persistState.pending = writeQueue.length + 1;
+      let ok = false;
+      let lastError: unknown;
+      for (const wait of [0, 300, 1200]) {
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        try {
+          await job.run();
+          ok = true;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!ok) {
+        persistState.failed += 1;
+        console.error(`write failed: ${job.label}`, lastError);
+        onPersistError(job.label, lastError);
+      }
+      job.done(ok);
+    }
+  } finally {
+    writing = false;
+    persistState.pending = 0;
+  }
+}
+
+/** Resolves when every queued write has finished. */
+export async function flushWrites(): Promise<void> {
+  while (writing || writeQueue.length) await new Promise((r) => setTimeout(r, 20));
+}
+
 const persistSettings = debounce(() => {
-  void api.saveSettings(state.settings).catch((error) => console.error("settings save failed", error));
+  void persist("saveSettings", () => api.saveSettings(state.settings));
 }, 350);
+
+/** Settings changed in the last moments must not be lost on close or hide. */
+export function flushSettings(): void {
+  persistSettings.flush();
+}
 
 export async function initStore(): Promise<void> {
   const [settings, docs, cards, appInfo] = await Promise.all([
@@ -167,15 +237,24 @@ function marks(): DocMarks | null {
   return state.doc?.marks ?? null;
 }
 
-export function addHighlight(input: { color: string; text: string; rects: Highlight["rects"]; note?: string }): Highlight | null {
+export function addHighlight(input: { page: number; color: string; text: string; rects: Highlight["rects"]; note?: string }): Highlight | null {
   const doc = state.doc;
   const bucket = marks();
   if (!doc || !bucket) return null;
   const now = Date.now();
+  // Highlighting the same passage again recolours it instead of stacking a duplicate.
+  const twin = bucket.highlights.find((h) => h.page === input.page && sameCoverage(h.rects, input.rects));
+  if (twin) {
+    twin.color = input.color;
+    twin.updatedAt = now;
+    void persist("saveHighlight", () => api.saveHighlight(twin));
+    emit("marks");
+    return twin;
+  }
   const highlight: Highlight = {
     id: uid(),
     docId: doc.record.id,
-    page: doc.page,
+    page: input.page,
     color: input.color,
     text: input.text,
     rects: input.rects,
@@ -184,7 +263,7 @@ export function addHighlight(input: { color: string; text: string; rects: Highli
     updatedAt: now,
   };
   bucket.highlights = [...bucket.highlights, highlight];
-  void api.saveHighlight(highlight);
+  void persist("saveHighlight", () => api.saveHighlight(highlight));
   emit("marks");
   return highlight;
 }
@@ -193,7 +272,7 @@ export function removeHighlight(id: string): void {
   const bucket = marks();
   if (!bucket) return;
   bucket.highlights = bucket.highlights.filter((h) => h.id !== id);
-  void api.deleteHighlight(id);
+  void persist("deleteHighlight", () => api.deleteHighlight(id));
   emit("marks");
 }
 
@@ -204,7 +283,7 @@ export function updateHighlightNote(id: string, note: string): void {
   if (!highlight) return;
   highlight.note = note;
   highlight.updatedAt = Date.now();
-  void api.saveHighlight(highlight);
+  void persist("saveHighlight", () => api.saveHighlight(highlight));
   emit("marks");
 }
 
@@ -212,7 +291,7 @@ export function addStroke(stroke: Stroke): void {
   const bucket = marks();
   if (!bucket) return;
   bucket.strokes = [...bucket.strokes, stroke];
-  void api.saveStroke(stroke);
+  void persist("saveStroke", () => api.saveStroke(stroke));
   emit("marks");
 }
 
@@ -220,7 +299,7 @@ export function removeStroke(id: string): void {
   const bucket = marks();
   if (!bucket) return;
   bucket.strokes = bucket.strokes.filter((s) => s.id !== id);
-  void api.deleteStroke(id);
+  void persist("deleteStroke", () => api.deleteStroke(id));
   emit("marks");
 }
 
@@ -229,7 +308,7 @@ export function clearPageInk(page: number): void {
   const bucket = marks();
   if (!doc || !bucket) return;
   bucket.strokes = bucket.strokes.filter((s) => s.page !== page);
-  void api.clearPageStrokes(doc.record.id, page);
+  void persist("clearPageStrokes", () => api.clearPageStrokes(doc.record.id, page));
   emit("marks");
 }
 
@@ -249,7 +328,7 @@ export function addNote(input: { page: number; body: string; quote?: string | nu
     updatedAt: now,
   };
   bucket.notes = [...bucket.notes, note];
-  void api.saveNote(note);
+  void persist("saveNote", () => api.saveNote(note));
   emit("marks");
   return note;
 }
@@ -261,7 +340,7 @@ export function updateNote(id: string, body: string): void {
   if (!note) return;
   note.body = body;
   note.updatedAt = Date.now();
-  void api.saveNote(note);
+  void persist("saveNote", () => api.saveNote(note));
   emit("marks");
 }
 
@@ -269,7 +348,7 @@ export function removeNote(id: string): void {
   const bucket = marks();
   if (!bucket) return;
   bucket.notes = bucket.notes.filter((n) => n.id !== id);
-  void api.deleteNote(id);
+  void persist("deleteNote", () => api.deleteNote(id));
   emit("marks");
 }
 
@@ -285,11 +364,7 @@ export async function toggleMarker(kind: MarkerKind): Promise<boolean> {
     ? bucket.markers.filter((m) => !(m.page === page && m.kind === kind))
     : [...bucket.markers, { id, docId: doc.record.id, page, kind, createdAt: now } as Marker];
   emit("marks");
-  try {
-    await api.toggleMarker(doc.record.id, page, kind, id, now);
-  } catch (error) {
-    console.error("marker toggle failed", error);
-  }
+  await persist("toggleMarker", () => api.toggleMarker(doc.record.id, page, kind, id, now));
   return !exists;
 }
 
@@ -304,11 +379,7 @@ export async function toggleBookmark(page = state.doc?.page ?? 1, label = ""): P
     ? bucket.bookmarks.filter((b) => b.page !== page)
     : [...bucket.bookmarks, { id, docId: doc.record.id, page, label, createdAt: now } as Bookmark];
   emit("marks");
-  try {
-    await api.toggleBookmark(doc.record.id, page, label, id, now);
-  } catch (error) {
-    console.error("bookmark toggle failed", error);
-  }
+  await persist("toggleBookmark", () => api.toggleBookmark(doc.record.id, page, label, id, now));
   return !exists;
 }
 
