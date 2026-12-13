@@ -3,11 +3,11 @@
   "app": {
     "windows": [
       {
-        "height": 860,
+        "height": 900,
         "minHeight": 600,
         "minWidth": 900,
-        "title": "Eye-Comfort PDF Study Reader",
-        "width": 1280
+        "title": "Lumen",
+        "width": 1360
       }
     ]
   },
@@ -31,6 +31,6 @@
     ]
   },
   "identifier": "com.carel.eyecomfortpdfreader",
-  "productName": "Eye-Comfort PDF Study Reader",
-  "version": "0.5.0"
+  "productName": "Lumen PDF Study Reader",
+  "version": "1.0.0"
 }

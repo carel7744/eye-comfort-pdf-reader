@@ -5,14 +5,14 @@
     "pdfjs-dist": "^4.2.67",
     "tesseract.js": "^7.0.0"
   },
-  "description": "Advanced eye-comfort PDF study reader for Windows — Rust/Tauri core, TypeScript + PDF.js frontend, FA/EN.",
+  "description": "Lumen — a Windows-first, eye-comfort PDF study reader: Rust storage core, Tauri v2 shell, TypeScript + PDF.js reader, FA/EN.",
   "devDependencies": {
     "@tauri-apps/cli": "^2.1.0",
     "typescript": "^5.6.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
-  "name": "eye-comfort-pdf-reader",
+  "name": "lumen-pdf-study-reader",
   "private": true,
   "scripts": {
     "build": "tsc --noEmit && vite build",
@@ -25,5 +25,5 @@
     "test:watch": "vitest"
   },
   "type": "module",
-  "version": "0.5.0"
+  "version": "1.0.0"
 }
