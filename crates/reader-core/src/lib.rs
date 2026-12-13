@@ -8,10 +8,12 @@
 pub mod codec;
 pub mod db;
 pub mod docs;
+pub mod files;
 pub mod marks;
 pub mod model;
 pub mod search;
 pub mod study;
+pub mod text;
 
 pub use db::Store;
 pub use model::*;

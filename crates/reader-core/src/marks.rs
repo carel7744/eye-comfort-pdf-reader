@@ -2,7 +2,7 @@
 
 use crate::db::Store;
 use crate::model::{Bookmark, DocHit, DocMarks, Highlight, Marker, Note, Point, Rect, Stroke};
-use rusqlite::{params, Result};
+use rusqlite::{params, OptionalExtension, Result};
 
 pub fn load(store: &Store, doc_id: &str) -> Result<DocMarks> {
     Ok(DocMarks {
@@ -190,29 +190,29 @@ pub fn toggle_marker(
     id: &str,
     now: i64,
 ) -> Result<bool> {
-    let existing: Option<String> = store
-        .conn()
+    let tx = store.conn().unchecked_transaction()?;
+    let existing: Option<String> = tx
         .query_row(
             "SELECT id FROM markers WHERE doc_id = ?1 AND page = ?2 AND kind = ?3",
             params![doc_id, page, kind],
             |r| r.get(0),
         )
-        .ok();
-    match existing {
+        .optional()?;
+    let now_exists = match existing {
         Some(existing_id) => {
-            store
-                .conn()
-                .execute("DELETE FROM markers WHERE id = ?1", params![existing_id])?;
-            Ok(false)
+            tx.execute("DELETE FROM markers WHERE id = ?1", params![existing_id])?;
+            false
         }
         None => {
-            store.conn().execute(
+            tx.execute(
                 "INSERT INTO markers(id, doc_id, page, kind, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
                 params![id, doc_id, page, kind, now],
             )?;
-            Ok(true)
+            true
         }
-    }
+    };
+    tx.commit()?;
+    Ok(now_exists)
 }
 
 /// Toggle a page bookmark; returns `true` when the bookmark now exists.
@@ -224,40 +224,43 @@ pub fn toggle_bookmark(
     id: &str,
     now: i64,
 ) -> Result<bool> {
-    let existing: Option<String> = store
-        .conn()
+    let tx = store.conn().unchecked_transaction()?;
+    let existing: Option<String> = tx
         .query_row(
             "SELECT id FROM bookmarks WHERE doc_id = ?1 AND page = ?2",
             params![doc_id, page],
             |r| r.get(0),
         )
-        .ok();
-    match existing {
+        .optional()?;
+    let now_exists = match existing {
         Some(existing_id) => {
-            store
-                .conn()
-                .execute("DELETE FROM bookmarks WHERE id = ?1", params![existing_id])?;
-            Ok(false)
+            tx.execute("DELETE FROM bookmarks WHERE id = ?1", params![existing_id])?;
+            false
         }
         None => {
-            store.conn().execute(
+            tx.execute(
                 "INSERT INTO bookmarks(id, doc_id, page, label, created_at)
                  VALUES(?1, ?2, ?3, ?4, ?5)",
                 params![id, doc_id, page, label, now],
             )?;
-            Ok(true)
+            true
         }
-    }
+    };
+    tx.commit()?;
+    Ok(now_exists)
 }
 
 /// Full-text search inside one document's highlights, notes and markers.
 pub fn search_doc(store: &Store, doc_id: &str, query: &str) -> Result<Vec<DocHit>> {
-    let like = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
+    let like = crate::text::like_pattern(query);
     let mut hits: Vec<DocHit> = Vec::new();
+    if crate::text::fold(query).is_empty() {
+        return Ok(hits);
+    }
 
     let mut stmt = store.conn().prepare(
         "SELECT page, color, text, COALESCE(note, '') FROM highlights
-         WHERE doc_id = ?1 AND (text LIKE ?2 ESCAPE '\\' OR COALESCE(note,'') LIKE ?2 ESCAPE '\\')
+         WHERE doc_id = ?1 AND (fold(text) LIKE ?2 ESCAPE '\\' OR fold(COALESCE(note,'')) LIKE ?2 ESCAPE '\\')
          ORDER BY page LIMIT 200",
     )?;
     let rows = stmt.query_map(params![doc_id, like], |row| {
@@ -276,7 +279,7 @@ pub fn search_doc(store: &Store, doc_id: &str, query: &str) -> Result<Vec<DocHit
 
     let mut stmt = store.conn().prepare(
         "SELECT page, body, COALESCE(quote, '') FROM notes
-         WHERE doc_id = ?1 AND (body LIKE ?2 ESCAPE '\\' OR COALESCE(quote,'') LIKE ?2 ESCAPE '\\')
+         WHERE doc_id = ?1 AND (fold(body) LIKE ?2 ESCAPE '\\' OR fold(COALESCE(quote,'')) LIKE ?2 ESCAPE '\\')
          ORDER BY page LIMIT 200",
     )?;
     let rows = stmt.query_map(params![doc_id, like], |row| {

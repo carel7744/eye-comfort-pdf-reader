@@ -33,9 +33,11 @@ pub fn upsert(
          VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?6)
          ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
-             num_pages = excluded.num_pages,
-             size_bytes = excluded.size_bytes,
-             last_opened_at = excluded.last_opened_at",
+             -- a failed/early open reports 0 pages: keep what we already know
+             num_pages = CASE WHEN excluded.num_pages > 0 THEN excluded.num_pages ELSE documents.num_pages END,
+             size_bytes = CASE WHEN excluded.size_bytes > 0 THEN excluded.size_bytes ELSE documents.size_bytes END,
+             last_opened_at = excluded.last_opened_at,
+             hidden = 0",
         params![id, path, title, num_pages, size_bytes, now],
     )?;
     Ok(get(store, &id)?.expect("document row just written"))
@@ -69,7 +71,7 @@ pub fn list(store: &Store) -> Result<Vec<Document>> {
     let mut stmt = store.conn().prepare(
         "SELECT id, path, title, num_pages, size_bytes, added_at, last_opened_at,
                 last_page, read_seconds, favorite
-         FROM documents ORDER BY favorite DESC, last_opened_at DESC",
+         FROM documents WHERE hidden = 0 ORDER BY favorite DESC, last_opened_at DESC",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(Document {
@@ -115,7 +117,16 @@ pub fn add_read_seconds(store: &Store, id: &str, seconds: i64) -> Result<()> {
     Ok(())
 }
 
+/// "Remove from library": hides the entry but keeps every highlight, note,
+/// bookmark and the reading position, so opening the file again brings them back.
 pub fn remove(store: &Store, id: &str) -> Result<()> {
+    store.conn().execute("UPDATE documents SET hidden = 1, favorite = 0 WHERE id = ?1", params![id])?;
+    Ok(())
+}
+
+/// Permanently delete a document and (by cascade) all of its annotations.
+/// Not reachable from the UI by accident: callers must ask for it explicitly.
+pub fn purge(store: &Store, id: &str) -> Result<()> {
     store.conn().execute("DELETE FROM documents WHERE id = ?1", params![id])?;
     Ok(())
 }
