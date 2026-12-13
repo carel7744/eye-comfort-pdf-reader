@@ -1,15 +1,16 @@
-node_modules/
-dist/
-src-tauri/target/
-src-tauri/gen/
-*.log
-.DS_Store
-# Never commit personal documents or secrets
-*.pdf
-!test/sample.pdf
-.env*
-public/pdfjs/
 
+!test/sample.pdf
 # Local scratch
+# Never commit personal documents or secrets
+*.log
+*.pdf
+.DS_Store
+.env*
 .tmp/
 crates/reader-core/target/
+dist/
+node_modules/
+public/pdfjs/
+src-tauri/gen/
+src-tauri/target/
+test/fixtures/
