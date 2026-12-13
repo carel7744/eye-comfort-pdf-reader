@@ -31,6 +31,23 @@ fn launch_pdf_from_args() -> Option<String> {
         .find(|a| !a.starts_with('-') && a.to_lowercase().ends_with(".pdf") && Path::new(a).is_file())
 }
 
+/// Optional loopback CDP port for the Windows smoke test / local debugging.
+///
+/// WebView2 ignores `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` when the app
+/// passes browser arguments of its own, and wry always does (its defaults).
+/// So the smoke test cannot open the debugging port through that variable;
+/// the port has to be carried in the window's own browser arguments. It is
+/// opt-in per launch via `LUMEN_DEBUG_PORT` (validated, loopback only) and
+/// never set for normal installs.
+fn debug_port() -> Option<u16> {
+    std::env::var("LUMEN_DEBUG_PORT")
+        .ok()?
+        .trim()
+        .parse::<u16>()
+        .ok()
+        .filter(|p| *p != 0)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -81,6 +98,23 @@ pub fn run() {
                 launch_file: Mutex::new(launch_pdf_from_args()),
                 save_paths: Mutex::new(HashSet::new()),
             });
+
+            // Windows are declared with `create: false` so the optional
+            // smoke-test debug port can be added to the window's own
+            // browser arguments (see debug_port). Setting browser arguments
+            // replaces wry's defaults, so repeat them.
+            for declared in &app.config().app.windows {
+                let mut window = declared.clone();
+                if let Some(port) = debug_port() {
+                    window.additional_browser_args = Some(format!(
+                        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+                         --remote-debugging-port={port} \
+                         --remote-debugging-address=127.0.0.1 \
+                         --remote-allow-origins=*"
+                    ));
+                }
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &window)?.build()?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -120,8 +154,19 @@ pub fn run() {
             commands::save_text_file,
             commands::save_bytes,
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building Lumen");
+        .build(tauri::generate_context!());
+    let app = match app {
+        Ok(app) => app,
+        Err(e) => {
+            // Release builds have no console (windows_subsystem = "windows"),
+            // so a panic here would be a silent no-start. Leave a trace in
+            // the temp dir, where the smoke test collects it.
+            let msg = format!("error while building Lumen: {e}\n");
+            eprint!("{msg}");
+            let _ = std::fs::write(std::env::temp_dir().join("lumen-startup-error.log"), msg);
+            std::process::exit(1);
+        }
+    };
 
     app.run(|handle, event| {
         if let tauri::RunEvent::Exit = event {

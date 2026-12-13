@@ -3,6 +3,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "height": 900,
         "minHeight": 600,
         "minWidth": 900,
