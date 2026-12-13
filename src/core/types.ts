@@ -137,6 +137,7 @@ export interface Settings {
   breaksEnabled: boolean;
   breakIntervalMin: number;
   breakDurationSec: number;
+  breakSkippable: boolean;
   longBreakMin: number;
   longBreakEvery: number;
   focusMinutes: number;
@@ -165,6 +166,7 @@ export const DEFAULT_SETTINGS: Settings = {
   breaksEnabled: true,
   breakIntervalMin: 20,
   breakDurationSec: 20,
+  breakSkippable: false,
   longBreakMin: 5,
   longBreakEvery: 4,
   focusMinutes: 25,

@@ -1,28 +1,46 @@
 /**
- * Reading Comfort Assistant.
+ * Reading Comfort Assistant — DOM glue around `core/timing.ts`.
  *
- * A work timer opens a full-screen break with a countdown, a slow breathing
+ * A work clock opens a full-screen break with a countdown, a slow breathing
  * guide and rotating suggestions (distance, blinking, shoulders, movement).
- * Breaks are deliberately not dismissible: the only way past the screen is to
- * let the countdown finish, which is what makes the reminder meaningful.
+ * Breaks are mandatory unless the user enabled "allow skipping breaks".
+ *
+ * All timing decisions live in `BreakScheduler` (pure, unit-tested). This file
+ * only feeds it the wall clock a few times a second and paints the result, so
+ * throttled timers or a sleeping laptop cannot distort break or work time.
  */
 
 import { t } from "../core/i18n";
 import type { StringKey } from "../core/i18n";
-import { on, state } from "../core/store";
+import { state } from "../core/store";
+import { BreakScheduler } from "../core/timing";
+import type { BreakSnapshot } from "../core/timing";
 import { $ } from "../core/utils";
 
 const SHORT_STEPS: StringKey[] = ["breakStep1", "breakStep2", "breakStep3", "breakStep4"];
 const LONG_STEPS: StringKey[] = ["breakStep1", "breakStep5", "breakStep6", "breakStep4", "breakStep2"];
+const CIRCUMFERENCE = 615.75;
 
-let workTimer: number | undefined;
-let tickTimer: number | undefined;
+const scheduler = new BreakScheduler(() => ({
+  enabled: state.settings.breaksEnabled,
+  intervalSec: state.settings.breakIntervalMin * 60,
+  breakSec: state.settings.breakDurationSec,
+  longBreakSec: state.settings.longBreakMin * 60,
+  longEvery: state.settings.longBreakEvery,
+  skippable: state.settings.breakSkippable,
+}));
+
+let loop: number | undefined;
 let stepTimer: number | undefined;
 let breaking = false;
-let cycle = 0;
 
 export function isBreaking(): boolean {
   return breaking;
+}
+
+/** Test/diagnostic view of the scheduler. */
+export function breakSnapshot(): BreakSnapshot {
+  return scheduler.snapshot(Date.now());
 }
 
 export function mountBreaks(): void {
@@ -32,43 +50,50 @@ export function mountBreaks(): void {
       event.stopPropagation();
     }
   }, true);
-  on("settings", () => schedule());
-  on("doc", () => schedule());
-  schedule();
+  $("break-skip").addEventListener("click", () => {
+    if (scheduler.skip()) hideBreak();
+  });
+  document.addEventListener("visibilitychange", () => step());
+  window.clearInterval(loop);
+  loop = window.setInterval(step, 250);
+  scheduler.tick(Date.now(), false);
 }
 
-export function schedule(): void {
-  window.clearTimeout(workTimer);
-  if (breaking) return;
-  if (!state.settings.breaksEnabled || !state.doc) return;
-  const minutes = Math.max(0.5, state.settings.breakIntervalMin);
-  workTimer = window.setTimeout(() => startBreak(), minutes * 60_000);
+function isActive(): boolean {
+  return state.doc !== null && document.visibilityState === "visible";
 }
 
+function step(): void {
+  const now = Date.now();
+  const result = scheduler.tick(now, isActive());
+  if (result.started) showBreak(result.started.long, result.started.seconds);
+  if (result.finished) hideBreak();
+  if (breaking) paint(now);
+}
+
+/** Take a break now (button, palette, end of a focus session). */
 export function startBreak(long?: boolean): void {
-  if (breaking) return;
-  const isLong = long ?? (state.settings.longBreakEvery > 0 && cycle > 0
-    && cycle % state.settings.longBreakEvery === 0);
+  const started = scheduler.startNow(Date.now(), long);
+  if (started) showBreak(started.long, started.seconds);
+}
+
+function showBreak(isLong: boolean, seconds: number): void {
   breaking = true;
-  window.clearTimeout(workTimer);
-
   const overlay = $("break");
-  const seconds = isLong
-    ? Math.max(30, Math.round(state.settings.longBreakMin * 60))
-    : Math.max(5, Math.round(state.settings.breakDurationSec));
-
   $("break-eyebrow").textContent = t(isLong ? "breakEyebrowLong" : "breakEyebrow");
   $("break-title").textContent = t(isLong ? "breakTitleLong" : "breakTitle");
   $("break-note").textContent = `${t("breakWait")} ${t("breakNote")}`;
   $("break-unit").textContent = t("seconds");
   $("break-meta-left").textContent = `${t("breakLength")} · ${seconds}s`;
   $("break-meta-right").textContent = `${t("nextBreakIn")} ${Math.round(state.settings.breakIntervalMin)} ${t("minutes")}`;
+  const skip = $("break-skip");
+  skip.textContent = t("breakSkip");
+  skip.hidden = !state.settings.breakSkippable;
   overlay.hidden = false;
   overlay.dataset.long = String(isLong);
 
   const ring = $("break-prog") as unknown as SVGCircleElement;
-  const circumference = 615.75;
-  ring.setAttribute("stroke-dasharray", String(circumference));
+  ring.setAttribute("stroke-dasharray", String(CIRCUMFERENCE));
   ring.setAttribute("stroke-dashoffset", "0");
 
   const steps = isLong ? LONG_STEPS : SHORT_STEPS;
@@ -85,26 +110,21 @@ export function startBreak(long?: boolean): void {
       stepNode.style.opacity = "1";
     }, 380);
   }, 6500);
-
-  let left = seconds;
-  const total = seconds;
-  $("break-count").textContent = String(left);
-  window.clearInterval(tickTimer);
-  tickTimer = window.setInterval(() => {
-    left -= 1;
-    $("break-count").textContent = String(Math.max(0, left));
-    ring.setAttribute("stroke-dashoffset", String(circumference * (1 - left / total)));
-    if (left <= 0) finishBreak();
-  }, 1000);
+  paint(Date.now());
 }
 
-function finishBreak(): void {
-  window.clearInterval(tickTimer);
+function paint(now: number): void {
+  const snap = scheduler.snapshot(now);
+  $("break-count").textContent = String(snap.breakLeftSec);
+  const total = Math.max(1, snap.breakTotalSec);
+  $("break-prog").setAttribute("stroke-dashoffset", String(CIRCUMFERENCE * (1 - snap.breakLeftSec / total)));
+  $("break-skip").hidden = !state.settings.breakSkippable;
+}
+
+function hideBreak(): void {
   window.clearInterval(stepTimer);
   breaking = false;
-  cycle += 1;
   $("break").hidden = true;
-  schedule();
 }
 
 /** Called by the focus timer when a session ends. */
@@ -113,5 +133,5 @@ export function breakAfterFocus(): void {
 }
 
 export function breakCycle(): number {
-  return cycle;
+  return scheduler.snapshot(Date.now()).completed;
 }
