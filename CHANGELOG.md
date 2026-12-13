@@ -1,5 +1,63 @@
 # Changelog
 
+## 1.0.0 — 2026-12-13
+
+A full rebuild of the reader. The 0.x line stored whole documents as JSON
+blobs, rendered one page at a time and had a stock emoji toolbar; this release
+replaces the storage layer, the reader and the interface. Product renamed
+**Eye-Comfort PDF Study Reader → Lumen**.
+
+### Added — Rust storage core (`crates/reader-core`, 18 tests)
+- New standalone crate (no Tauri, no async) owning SQLite: schema with
+  `user_version` migrations, documents, highlights, ink strokes, notes,
+  markers, bookmarks, flashcards, sessions and settings.
+- Normalised rows instead of per-document JSON blobs: a highlight insert is
+  one row, and concurrent edits no longer clobber each other.
+- Document identity by SHA-256 of the normalised path (case-folded on
+  Windows), study statistics with civil-date streaks and a padded day window,
+  cross-document search over highlights/notes/flashcards, base64 file writing.
+- `cargo test` runs on plain Linux in CI — the storage layer no longer needs a
+  desktop toolchain to be verified.
+
+### Added — reader
+- Continuous-scroll virtualised rendering: every page has a slot immediately,
+  canvases are created and released through an `IntersectionObserver`, DPR
+  capped at 2.
+- Zoom modes (fit width / fit page / custom) that re-fit when the window or
+  the settings drawer changes the available width.
+- In-document search with `<mark>` highlighting in the text layer and a result
+  list; TOC; thumbnails rendered lazily.
+
+### Added — eye comfort
+- Page inversion (`invert` + `hue-rotate`, highlights switch to screen
+  blending) for night reading; Deep Dark enables it automatically.
+- Softer defaults: page brightness 88% and warmth 14% instead of a full-white
+  page, and thumbnails now follow the same filters as the page.
+- Settings drawer states plainly which controls change the page rendering and
+  which only change the interface.
+
+### Added — interface
+- New "Lumen" design system: six token-based themes, SVG icon set, command
+  palette (`Ctrl/⌘ K`), reading dock, settings drawer, selection tool,
+  toast/busy states, empty states, keyboard map.
+- Full Persian RTL through logical CSS properties; Persian typography and
+  digits.
+
+### Changed
+- Break overlay is fully non-dismissible (no close control, Escape ignored),
+  with breathing ring, rotating guidance and a long-break cycle.
+- Focus timer, session accounting and statistics moved into small feature
+  modules with their own state; export produces Markdown or an annotated copy
+  and never writes the original PDF.
+- README and ARCHITECTURE rewritten around the new architecture, with an
+  explicit verified / unverified split.
+- CI adds a `cargo test` job for the storage core.
+
+### Removed
+- `src/{storage,library,stats,study,export,ocr,ambient,toast,i18n}.ts` and the
+  1440-line `src/main.ts` monolith, replaced by `src/core`, `src/ui`,
+  `src/viewer`, `src/features`.
+
 ## 0.5.0 — 2026-12-13
 
 ### Added
