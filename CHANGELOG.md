@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.4.0 — 2026-12-13
+
+### Added
+- Intelligent study, **local and extractive** (clearly labeled in UI; no
+  generative AI, no uploads): page/selection summary by sentence ranking,
+  key concepts (unigrams + bigrams with context, EN+FA stopwords, Persian
+  normalisation), flashcards from selection or highlights (definition +
+  cloze generation, deduped).
+- Flashcard review mode: weakest-first queue, flip, know / not-yet
+  grading, persisted per-card progress; export to Markdown and Anki TSV.
+- OCR for scanned pages via tesseract.js (eng+fas), lazy-loaded chunk
+  (~0.7 kB + 17 kB tesseract shim; worker/WASM/language data from CDN on
+  first use, cached in IndexedDB after — UI and README say internet is
+  needed once). OCR text panel with confidence, in-panel search, and OCR
+  results included in the main PDF search for the session.
+- Library: recent documents with reading progress (distinct visited
+  pages, persisted in per-document state + `ecpr:library` registry),
+  notes/highlights search across all known documents.
+- Polish: toast system replacing `alert()`, busy/loading overlay, empty
+  states, `:focus-visible` outlines, `prefers-reduced-motion` support,
+  study streak + average session length in stats.
+- Unit tests: vitest (30 tests) for study tools, stats aggregation,
+  Markdown export, library progress/upsert, OCR scaling; `npm test` runs
+  in the CI frontend job. Vite upgraded 5 → 8, vitest 5.
+- FA/EN strings for all new UI; RTL preserved.
+
+### Verification
+- `npm test`: 30/30 pass. `npm run build` passes (OCR is a separate lazy
+  chunk). `vite preview` serves HTTP 200. CI workflow YAML parses.
+- Still untested: a real OCR run (needs network + a scanned page),
+  interactive behaviour in a real browser/Windows shell, and the Rust
+  compile / MSI / NSIS result (parent checks the CI run).
+
 ## 0.3.0 — 2026-12-13
 
 ### Added

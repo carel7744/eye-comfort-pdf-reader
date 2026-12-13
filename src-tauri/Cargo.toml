@@ -1,6 +1,6 @@
 [package]
 name = "eye-comfort-pdf-reader"
-version = "0.3.0"
+version = "0.4.0"
 description = "Advanced eye-comfort PDF study reader for Windows"
 authors = ["Carel"]
 edition = "2021"

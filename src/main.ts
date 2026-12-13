@@ -3,12 +3,18 @@ import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { applyLang, STRINGS, type Lang } from "./i18n";
 import {
-  loadSettings, saveSettings, loadDocState, saveDocState, docIdFor,
+  loadSettings, saveSettings, loadDocState, saveDocState, docIdFor, kvGet, kvSet,
   DEFAULT_SETTINGS,
   type Settings, type DocState, type Highlight, type Stroke,
   type MarkerKind,
 } from "./storage";
-import { StatsTracker, formatDuration } from "./stats";
+import { StatsTracker, formatDuration, aggregateStats } from "./stats";
+import {
+  summarize, keyConcepts, generateFlashcards, flashcardsToMarkdown,
+  flashcardsToAnkiTsv, searchNotes, normalizeText, type Flashcard,
+} from "./study";
+import { loadLibrary, saveLibrary, upsertRecent, progressPct, type RecentDoc } from "./library";
+import { toast, withBusy } from "./toast";
 import { AmbientPlayer, type AmbientKind } from "./ambient";
 import { exportMarkdown, exportAnnotatedPdf } from "./export";
 
@@ -35,10 +41,27 @@ interface Tab {
   toc: TocNode[];
   thumbNodes: HTMLElement[] | null;
   bytes: ArrayBuffer; // original file bytes, for annotated-copy export
+  textCache: Map<number, string>; // page -> extracted text (study tools)
+  ocrTexts: Map<number, string>; // page -> OCR text (this session)
 }
 
 const tabs: Tab[] = [];
 let activeTab: Tab | null = null;
+let library: RecentDoc[] = [];
+let flashcards: Flashcard[] = [];
+const CARDS_KEY = "ecpr:flashcards";
+
+function persistCards(): void { void kvSet(CARDS_KEY, JSON.stringify(flashcards)); }
+
+function touchLibrary(tab: Tab): void {
+  library = upsertRecent(library, {
+    docId: tab.docId, name: tab.name, numPages: tab.pdf.numPages,
+    lastPage: tab.page, visitedPages: tab.state.visitedPages,
+    lastOpened: Date.now(),
+  });
+  saveLibrary(library);
+  renderRecent();
+}
 let renderToken = 0;
 
 // Convenience accessors for the active tab (kept in sync by switchTab).
@@ -107,7 +130,7 @@ async function openFile(file: File): Promise<void> {
     }).promise;
   } catch (err) {
     console.error(err);
-    alert(t().openError);
+    toast(t().openError, "error");
     return;
   }
   const state = await loadDocState(docId);
@@ -123,17 +146,21 @@ async function openFile(file: File): Promise<void> {
     toc: await loadToc(doc),
     thumbNodes: null,
     bytes: data,
+    textCache: new Map(),
+    ocrTexts: new Map(),
   };
   tabs.push(tab);
+  touchLibrary(tab);
   await switchTab(tab);
 }
 
 async function openFiles(files: FileList | File[]): Promise<void> {
-  for (const f of Array.from(files)) {
-    if (f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")) {
-      await openFile(f);
-    }
-  }
+  const pdfs = Array.from(files).filter(
+    (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"));
+  if (!pdfs.length) return;
+  await withBusy(t().opening, async () => {
+    for (const f of pdfs) await openFile(f);
+  });
 }
 
 function renderTabBar(): void {
@@ -315,6 +342,10 @@ async function renderPage(): Promise<void> {
   ($("page-note") as HTMLTextAreaElement).value = tab.state.notes[String(tab.page)] ?? "";
   $("note-label").textContent = `${t().noteForPage} — ${t().page} ${tab.page}`;
   tab.state.lastPage = tab.page;
+  if (!tab.state.visitedPages.includes(tab.page)) {
+    tab.state.visitedPages.push(tab.page);
+    touchLibrary(tab);
+  }
   persistDoc(tab);
   stats.pageViewed(tab.docId, tab.page);
   document.querySelectorAll(".thumb").forEach((el, i) =>
@@ -377,6 +408,7 @@ function drawHighlights(width: number, height: number): void {
 }
 
 let pendingSelection: { text: string; rects: Highlight["rects"] } | null = null;
+let lastSelectionText = "";
 
 function onSelectionEnd(): void {
   const pop = $("highlight-pop");
@@ -394,7 +426,8 @@ function onSelectionEnd(): void {
       h: r.height / box.height,
     }));
   if (!rects.length) { pop.hidden = true; return; }
-  pendingSelection = { text: sel.toString().trim().slice(0, 500), rects };
+  lastSelectionText = sel.toString().trim();
+  pendingSelection = { text: lastSelectionText.slice(0, 500), rects };
   const last = range.getBoundingClientRect();
   pop.hidden = false;
   pop.style.left = `${Math.min(last.left, window.innerWidth - 230)}px`;
@@ -714,6 +747,21 @@ async function searchPdf(query: string): Promise<void> {
       idx = text.toLowerCase().indexOf(q, idx + q.length);
     }
   }
+  // OCR text (scanned pages recognised this session) is searchable too.
+  if (activeTab) {
+    for (const [page, text] of [...activeTab.ocrTexts].sort((a, b) => a[0] - b[0])) {
+      let idx = text.toLowerCase().indexOf(q);
+      while (idx !== -1 && total < 200) {
+        total++;
+        const li = document.createElement("li");
+        const snippet = text.slice(Math.max(0, idx - 40), idx + q.length + 60);
+        li.innerHTML = `<span class="pg">${t().page} ${page} · OCR</span> …${escapeHtml(snippet)}…`;
+        li.addEventListener("click", () => goToPage(page));
+        list.append(li);
+        idx = text.toLowerCase().indexOf(q, idx + q.length);
+      }
+    }
+  }
   status.textContent = total ? `${total} ${t().matches}` : t().noResults;
   switchSideTab("results");
 }
@@ -802,6 +850,8 @@ function renderStats(): void {
   panel.innerHTML =
     `<div class="stat-line"><span>${t().statsToday}</span><strong>${formatDuration(today.seconds)} · ${today.pages} ${t().statsPages}</strong></div>` +
     `<div class="stat-line"><span>${t().statsTotal}</span><strong>${formatDuration(stats.totalSeconds)} · ${stats.totalPages} ${t().statsPages}</strong></div>` +
+    `<div class="stat-line"><span>${t().streak}</span><strong>${aggregateStats(stats.stats).streakDays}</strong></div>` +
+    `<div class="stat-line"><span>${t().avgSession}</span><strong>${formatDuration(aggregateStats(stats.stats).avgSessionSeconds)}</strong></div>` +
     `<div style="margin-top:8px"><strong>${t().statsSessions}</strong></div>` +
     (sessions.length
       ? `<ul>${sessions.map((x) =>
@@ -834,6 +884,312 @@ function toggleHelp(force?: boolean): void {
   overlay.hidden = force !== undefined ? !force : !overlay.hidden;
 }
 
+
+/* ---------------- study tools / flashcards / OCR / library (v0.4) ---------------- */
+
+async function getPageText(tab: Tab, page: number): Promise<string> {
+  const cached = tab.textCache.get(page);
+  if (cached !== undefined) return cached;
+  const p = await tab.pdf.getPage(page);
+  const tc = await p.getTextContent();
+  const text = tc.items.map((i) => ("str" in i ? i.str : "")).join(" ");
+  tab.textCache.set(page, text);
+  return text;
+}
+
+function studyOut(html: string): void { $("study-output").innerHTML = html; }
+
+async function showSummary(source: "page" | "selection"): Promise<void> {
+  if (!activeTab) { toast(t().needDoc, "error"); return; }
+  let text = "";
+  if (source === "selection") {
+    text = lastSelectionText || window.getSelection()?.toString().trim() || "";
+    if (!text) { toast(t().noSelection, "error"); return; }
+  } else {
+    text = await getPageText(activeTab, activeTab.page);
+    if (!text.trim() && activeTab.ocrTexts.has(activeTab.page)) {
+      text = activeTab.ocrTexts.get(activeTab.page)!;
+    }
+  }
+  const { sentences, sourceSentences } = summarize(text, 5);
+  if (!sentences.length) { toast(t().noResults, "error"); return; }
+  studyOut(
+    `<h3>${t().summaryOf}</h3>` +
+    sentences.map((x) => `<p>${escapeHtml(x)}</p>`).join("") +
+    `<p class="muted small">${sentences.length} ${t().fromSentences} ${sourceSentences}</p>`);
+}
+
+async function showConcepts(): Promise<void> {
+  if (!activeTab) { toast(t().needDoc, "error"); return; }
+  let text = await getPageText(activeTab, activeTab.page);
+  if (!text.trim() && activeTab.ocrTexts.has(activeTab.page)) {
+    text = activeTab.ocrTexts.get(activeTab.page)!;
+  }
+  const concepts = keyConcepts(text, 12);
+  if (!concepts.length) { toast(t().noResults, "error"); return; }
+  studyOut(`<h3>${t().conceptsTitle}</h3>` + concepts.map((c) =>
+    `<div class="concept-item"><span class="term">${escapeHtml(c.term)}</span> ` +
+    `<span class="muted">×${c.count}</span>` +
+    (c.context ? `<div class="ctx">${escapeHtml(c.context)}</div>` : "") +
+    `</div>`).join(""));
+}
+
+function addCards(inputs: { text: string; source: string; page: number }[]): void {
+  const made = generateFlashcards(inputs, () => crypto.randomUUID());
+  const existing = new Set(flashcards.map((c) => normalizeText(c.front)));
+  const fresh = made.filter((c) => !existing.has(normalizeText(c.front)));
+  flashcards.push(...fresh);
+  persistCards();
+  renderCards();
+  toast(`${fresh.length} ${t().cardsMade}`, fresh.length ? "success" : "info");
+  if (fresh.length) switchSideTab("cards");
+}
+
+function renderCards(): void {
+  const list = $("card-list");
+  if (!flashcards.length) {
+    list.innerHTML = `<p class="empty-note">${t().noCards}</p>`;
+    return;
+  }
+  list.innerHTML = `<h3>${t().cardsTitle} (${flashcards.length})</h3>`;
+  for (const card of [...flashcards].reverse()) {
+    const row = document.createElement("div");
+    row.className = "card-item";
+    const front = document.createElement("div");
+    front.className = "front";
+    front.textContent = card.front;
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const metaText = document.createElement("span");
+    metaText.textContent =
+      `${card.source} · ${t().page} ${card.page} · ${t().knownLabel} ${card.known} · ${t().unknownLabel} ${card.unknown}`;
+    const del = document.createElement("button");
+    del.className = "hl-del";
+    del.textContent = "✕";
+    del.title = t().deleteCard;
+    del.setAttribute("aria-label", t().deleteCard);
+    del.addEventListener("click", () => {
+      flashcards = flashcards.filter((c) => c.id !== card.id);
+      persistCards(); renderCards();
+    });
+    meta.append(metaText, del);
+    row.append(front, meta);
+    list.append(row);
+  }
+}
+
+/* Flashcard review: weakest cards first (unknown - known, then oldest). */
+let reviewQueue: Flashcard[] = [];
+let reviewIndex = 0;
+let reviewFlipped = false;
+
+function startReview(): void {
+  if (!flashcards.length) { toast(t().noCards, "error"); return; }
+  reviewQueue = [...flashcards].sort((a, b) =>
+    (b.unknown - b.known) - (a.unknown - a.known) ||
+    (a.lastReviewed ?? 0) - (b.lastReviewed ?? 0));
+  reviewIndex = 0;
+  $("review-box").hidden = false;
+  showReviewCard();
+}
+
+function showReviewCard(): void {
+  const card = reviewQueue[reviewIndex];
+  if (!card) {
+    $("review-count").textContent = t().reviewDone;
+    $("flashcard-front").textContent = "🎉";
+    $("flashcard-back").hidden = true;
+    return;
+  }
+  reviewFlipped = false;
+  $("review-count").textContent = `${t().cardOf} ${reviewIndex + 1} ${t().of} ${reviewQueue.length}`;
+  $("flashcard-front").textContent = card.front;
+  $("flashcard-back").textContent = card.back;
+  $("flashcard-back").hidden = true;
+}
+
+function flipCard(): void {
+  reviewFlipped = !reviewFlipped;
+  $("flashcard-back").hidden = !reviewFlipped;
+}
+
+function gradeCard(known: boolean): void {
+  const card = reviewQueue[reviewIndex];
+  if (!card) return;
+  if (known) card.known++; else card.unknown++;
+  card.lastReviewed = Date.now();
+  persistCards();
+  reviewIndex++;
+  showReviewCard();
+  renderCards();
+}
+
+function downloadText(filename: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/* OCR: render the page at OCR resolution, lazy-load tesseract.js. */
+async function runOcr(): Promise<void> {
+  const tab = activeTab;
+  if (!tab) { toast(t().needDoc, "error"); return; }
+  const btn = $("btn-ocr") as HTMLButtonElement;
+  const progress = $("ocr-progress");
+  btn.disabled = true;
+  progress.hidden = false;
+  progress.textContent = t().ocrRunning;
+  try {
+    const { ocrCanvas, ocrScaleFor } = await import("./ocr");
+    const page = await tab.pdf.getPage(tab.page);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: ocrScaleFor(base.width) });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width);
+    canvas.height = Math.floor(viewport.height);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const result = await ocrCanvas(canvas, "eng+fas", (p) => {
+      progress.textContent = `${t().ocrRunning} ${p.status} ${Math.round(p.progress * 100)}%`;
+    });
+    tab.ocrTexts.set(tab.page, result.text);
+    $("ocr-output").hidden = false;
+    $("ocr-text").textContent = result.text || t().noResults;
+    $("ocr-meta").textContent = `${t().page} ${tab.page} · ${t().ocrConfidence} ${result.confidence}%`;
+    toast(t().ocrDone, "success");
+  } catch (err) {
+    console.error(err);
+    toast(t().ocrFailed, "error");
+  } finally {
+    btn.disabled = false;
+    progress.hidden = true;
+  }
+}
+
+function renderRecent(): void {
+  const wrap = $("recent-list");
+  if (!library.length) {
+    wrap.innerHTML = `<p class="empty-note">${t().noRecent}</p>`;
+    return;
+  }
+  wrap.innerHTML = "";
+  const dateFmt = new Intl.DateTimeFormat(settings.lang === "fa" ? "fa-IR" : "en-GB",
+    { month: "short", day: "numeric" });
+  for (const doc of library) {
+    const pct = progressPct(doc);
+    const item = document.createElement("div");
+    item.className = "recent-item";
+    item.tabIndex = 0;
+    item.setAttribute("role", "button");
+    const isOpen = tabs.some((tb) => tb.docId === doc.docId);
+    item.innerHTML =
+      `<div class="name">${escapeHtml(doc.name)}</div>` +
+      `<div class="meta">${pct}% ${t().progress} · ${t().page} ${doc.lastPage}/${doc.numPages} · ` +
+      `${t().lastOpened} ${dateFmt.format(new Date(doc.lastOpened))}</div>` +
+      `<div class="progress-bar"><div style="width:${pct}%"></div></div>`;
+    const activate = () => {
+      const open = tabs.find((tb) => tb.docId === doc.docId);
+      if (open) void switchTab(open);
+      else toast(t().reopenHint);
+    };
+    item.title = isOpen ? doc.name : t().reopenHint;
+    item.addEventListener("click", activate);
+    item.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); activate(); }
+    });
+    wrap.append(item);
+  }
+}
+
+async function runNotesSearch(query: string): Promise<void> {
+  const list = $("notes-results");
+  list.innerHTML = "";
+  if (query.trim().length < 2) return;
+  const docs = [];
+  for (const entry of library) {
+    const open = tabs.find((tb) => tb.docId === entry.docId);
+    const state = open ? open.state : await loadDocState(entry.docId);
+    docs.push({ docId: entry.docId, name: entry.name,
+      notes: state.notes, highlights: state.highlights });
+  }
+  const hits = searchNotes(docs, query);
+  if (!hits.length) {
+    list.innerHTML = `<li class="muted">${t().noNoteHits}</li>`;
+    return;
+  }
+  for (const hit of hits) {
+    const li = document.createElement("li");
+    li.innerHTML =
+      `<span class="pg">${hit.kind === "note" ? "📝" : "🖍"} ${escapeHtml(hit.docName)} · ${t().page} ${hit.page}</span><br>` +
+      escapeHtml(hit.snippet);
+    li.addEventListener("click", () => {
+      const open = tabs.find((tb) => tb.docId === hit.docId);
+      if (open) { void switchTab(open).then(() => goToPage(hit.page)); }
+      else toast(t().reopenHint);
+    });
+    list.append(li);
+  }
+}
+
+function initStudy(): void {
+  $("btn-summarize-page").addEventListener("click", () => void showSummary("page"));
+  $("btn-summarize-sel").addEventListener("click", () => void showSummary("selection"));
+  $("btn-concepts").addEventListener("click", () => void showConcepts());
+  $("btn-cards-sel").addEventListener("click", () => {
+    if (!activeTab) { toast(t().needDoc, "error"); return; }
+    const text = lastSelectionText || window.getSelection()?.toString().trim() || "";
+    if (!text) { toast(t().noSelection, "error"); return; }
+    addCards([{ text, source: activeTab.name, page: activeTab.page }]);
+  });
+  $("btn-cards-hl").addEventListener("click", () => {
+    if (!activeTab) { toast(t().needDoc, "error"); return; }
+    const inputs = activeTab.state.highlights
+      .filter((h) => h.text.trim())
+      .map((h) => ({ text: h.text, source: activeTab!.name, page: h.page }));
+    if (!inputs.length) { toast(t().noHighlightsCards, "error"); return; }
+    addCards(inputs);
+  });
+  $("btn-ocr").addEventListener("click", () => void runOcr());
+  $("btn-ocr-copy").addEventListener("click", () => {
+    const text = $("ocr-text").textContent ?? "";
+    void navigator.clipboard?.writeText(text).then(
+      () => toast(t().copyText + " ✓", "success"),
+      () => toast(t().ocrFailed, "error"));
+  });
+  ($("ocr-search") as HTMLInputElement).addEventListener("input", (e) => {
+    const q = (e.target as HTMLInputElement).value.trim().toLowerCase();
+    const text = ($("ocr-text").textContent ?? "").toLowerCase();
+    if (q.length < 2) { $("ocr-search-status").textContent = ""; return; }
+    const count = text.split(q).length - 1;
+    $("ocr-search-status").textContent = `${count} ${t().ocrMatches}`;
+  });
+  $("btn-review").addEventListener("click", startReview);
+  $("btn-flip").addEventListener("click", flipCard);
+  $("flashcard").addEventListener("click", flipCard);
+  $("flashcard").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flipCard(); }
+  });
+  $("btn-know").addEventListener("click", () => gradeCard(true));
+  $("btn-dontknow").addEventListener("click", () => gradeCard(false));
+  $("btn-cards-md").addEventListener("click", () => {
+    if (!flashcards.length) { toast(t().noCards, "error"); return; }
+    downloadText("flashcards.md", flashcardsToMarkdown(flashcards), "text/markdown;charset=utf-8");
+  });
+  $("btn-cards-anki").addEventListener("click", () => {
+    if (!flashcards.length) { toast(t().noCards, "error"); return; }
+    downloadText("flashcards-anki.tsv", flashcardsToAnkiTsv(flashcards), "text/tab-separated-values;charset=utf-8");
+  });
+  let notesDebounce: number | undefined;
+  ($("notes-search") as HTMLInputElement).addEventListener("input", (e) => {
+    window.clearTimeout(notesDebounce);
+    const q = (e.target as HTMLInputElement).value;
+    notesDebounce = window.setTimeout(() => void runNotesSearch(q), 300);
+  });
+}
+
 /* ---------------- wiring ---------------- */
 
 function switchSideTab(name: string): void {
@@ -853,6 +1209,17 @@ async function init(): Promise<void> {
   renderToc();
   refreshSidebarLists();
   initBrush();
+  initStudy();
+  library = await loadLibrary();
+  renderRecent();
+  try {
+    const rawCards = await kvGet(CARDS_KEY);
+    if (rawCards) {
+      const parsed = JSON.parse(rawCards);
+      if (Array.isArray(parsed)) flashcards = parsed;
+    }
+  } catch { /* corrupted cards -> start empty */ }
+  renderCards();
   stats.isStudying = () =>
     !!activeTab && document.visibilityState === "visible" && !onBreak;
   stats.activeDocName = () => activeTab?.name ?? "";
@@ -934,7 +1301,7 @@ async function init(): Promise<void> {
   $("btn-lang").addEventListener("click", () => {
     settings.lang = (settings.lang === "fa" ? "en" : "fa") as Lang;
     applySettings(); persistSettings();
-    renderTabBar(); renderToc(); refreshSidebarLists(); drawFocus(); updateBreakHint(); renderStats();
+    renderTabBar(); renderToc(); refreshSidebarLists(); drawFocus(); updateBreakHint(); renderStats(); renderCards(); renderRecent();
     if (pdf()) void renderPage();
   });
   $("btn-settings").addEventListener("click", () => {
@@ -996,7 +1363,7 @@ async function init(): Promise<void> {
   $("btn-export-pdf").addEventListener("click", () => {
     if (!activeTab) return;
     void exportAnnotatedPdf(activeTab.name, activeTab.bytes, activeTab.state)
-      .catch((err) => { console.error(err); alert(t().openError); });
+      .catch((err) => { console.error(err); toast(t().openError, "error"); });
   });
   $("btn-fullscreen").addEventListener("click", () => void toggleFullscreen());
   $("btn-stats").addEventListener("click", () => {

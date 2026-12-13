@@ -106,12 +106,48 @@ export class StatsTracker {
   }
 
   get todayStats(): DayStats { return this.stats.days[dayKey()] ?? { seconds: 0, pages: 0 }; }
-  get totalSeconds(): number {
-    return Object.values(this.stats.days).reduce((a, d) => a + d.seconds, 0);
+  get totalSeconds(): number { return aggregateStats(this.stats).totalSeconds; }
+  get totalPages(): number { return aggregateStats(this.stats).totalPages; }
+}
+
+export interface StatsAggregate {
+  todaySeconds: number;
+  todayPages: number;
+  totalSeconds: number;
+  totalPages: number;
+  sessionCount: number;
+  /** Mean seconds per session (0 when there are no sessions). */
+  avgSessionSeconds: number;
+  /** Consecutive days with study time, ending today (or yesterday). */
+  streakDays: number;
+}
+
+/** Pure aggregation over stored stats — unit-tested, no storage access. */
+export function aggregateStats(stats: StudyStats, now = new Date()): StatsAggregate {
+  const days = Object.values(stats.days);
+  const totalSeconds = days.reduce((a, d) => a + d.seconds, 0);
+  const totalPages = days.reduce((a, d) => a + d.pages, 0);
+  const today = stats.days[dayKey(now)] ?? { seconds: 0, pages: 0 };
+  let streakDays = 0;
+  const cursor = new Date(now);
+  // A streak survives until end of today: start from yesterday if today
+  // has no study time yet.
+  if (!(stats.days[dayKey(cursor)]?.seconds > 0)) cursor.setDate(cursor.getDate() - 1);
+  while (stats.days[dayKey(cursor)]?.seconds > 0) {
+    streakDays++;
+    cursor.setDate(cursor.getDate() - 1);
   }
-  get totalPages(): number {
-    return Object.values(this.stats.days).reduce((a, d) => a + d.pages, 0);
-  }
+  return {
+    todaySeconds: today.seconds,
+    todayPages: today.pages,
+    totalSeconds,
+    totalPages,
+    sessionCount: stats.sessions.length,
+    avgSessionSeconds: stats.sessions.length
+      ? Math.round(stats.sessions.reduce((a, x) => a + x.seconds, 0) / stats.sessions.length)
+      : 0,
+    streakDays,
+  };
 }
 
 export function formatDuration(totalSec: number): string {

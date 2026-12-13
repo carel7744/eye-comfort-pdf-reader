@@ -224,3 +224,87 @@ kbd {
 #stats-panel .stat-line { display: flex; justify-content: space-between; padding: 3px 0; }
 #stats-panel ul { list-style: none; margin: 6px 0 0; padding: 0; }
 #stats-panel li { padding: 4px 0; border-top: 1px solid var(--border); line-height: 1.45; }
+
+/* ---- v0.4: toasts, busy, study/cards/library, a11y ---- */
+#toast-host {
+  position: fixed; bottom: 18px; inset-inline-end: 18px; z-index: 90;
+  display: flex; flex-direction: column; gap: 8px; max-width: min(380px, 90vw);
+}
+.toast {
+  display: flex; align-items: flex-start; gap: 10px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent); border-radius: 10px;
+  padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); line-height: 1.45;
+  animation: toast-in .2s ease;
+}
+.toast-error { border-inline-start-color: #d64545; }
+.toast-success { border-inline-start-color: #6aa84f; }
+.toast-out { opacity: 0; transition: opacity .25s ease; }
+.toast-close { margin-inline-start: auto; background: none; border: none; color: var(--muted); cursor: pointer; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+#busy-overlay {
+  position: fixed; inset: 0; z-index: 85; display: grid; place-items: center;
+  background: rgba(12,10,8,.45);
+}
+#busy-overlay[hidden] { display: none !important; }
+.busy-card {
+  display: flex; align-items: center; gap: 12px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.45);
+}
+.spinner {
+  width: 22px; height: 22px; border-radius: 50%; flex-shrink: 0;
+  border: 3px solid var(--border); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.study-actions { display: flex; flex-direction: column; gap: 7px; margin: 10px 0; }
+.study-output { line-height: 1.6; }
+.study-output h3, .side-panel h3 { font-size: 14px; margin: 16px 0 8px; }
+.concept-item { padding: 7px 8px; border-radius: 8px; }
+.concept-item:hover { background: var(--panel2); }
+.concept-item .term { font-weight: 700; color: var(--accent); }
+.concept-item .ctx { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.ocr-text {
+  white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 13px;
+  line-height: 1.65; background: var(--panel2); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px; max-height: 46vh; overflow-y: auto;
+}
+#ocr-search, #notes-search { width: 100%; margin: 8px 0; }
+
+.flashcard {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 14px;
+  min-height: 150px; display: grid; place-items: center; text-align: center;
+  padding: 20px; margin: 10px 0; cursor: pointer; line-height: 1.65;
+  box-shadow: 0 8px 24px rgba(0,0,0,.28);
+}
+#flashcard-front { font-size: 16px; font-weight: 600; white-space: pre-wrap; }
+#flashcard-back { white-space: pre-wrap; color: var(--muted); }
+.card-item { padding: 8px; border-radius: 8px; border-top: 1px solid var(--border); line-height: 1.5; }
+.card-item .front { font-weight: 600; }
+.card-item .meta { color: var(--muted); font-size: 12px; display: flex; gap: 8px; align-items: center; }
+#tab-cards .row { gap: 6px; margin-bottom: 6px; }
+
+.recent-item { padding: 9px 8px; border-radius: 8px; cursor: pointer; }
+.recent-item:hover { background: var(--panel2); }
+.recent-item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-item .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.progress-bar { height: 6px; border-radius: 999px; background: var(--border); margin-top: 7px; overflow: hidden; }
+.progress-bar > div { height: 100%; background: var(--accent); border-radius: 999px; }
+.empty-note { color: var(--muted); line-height: 1.55; padding: 8px 2px; }
+
+/* Accessibility: visible keyboard focus everywhere. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.side-tab:focus-visible, .doc-tab:focus-visible, .thumb:focus-visible { outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spinner { animation: none; border-top-color: var(--border); }
+}

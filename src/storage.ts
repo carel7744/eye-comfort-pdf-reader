@@ -51,6 +51,8 @@ export interface DocState {
   highlights: Highlight[];
   strokes: Stroke[];
   markers: PageMarker[];
+  /** Distinct pages visited (v0.4, reading progress). */
+  visitedPages: number[];
 }
 
 export interface Settings {
@@ -140,10 +142,11 @@ export async function loadDocState(docId: string): Promise<DocState> {
         highlights: parsed.highlights ?? [],
         strokes: parsed.strokes ?? [],
         markers: parsed.markers ?? [],
+        visitedPages: Array.isArray(parsed.visitedPages) ? parsed.visitedPages : [],
       };
     }
   } catch { /* fall through */ }
-  return { lastPage: 1, bookmarks: [], notes: {}, highlights: [], strokes: [], markers: [] };
+  return { lastPage: 1, bookmarks: [], notes: {}, highlights: [], strokes: [], markers: [], visitedPages: [] };
 }
 
 export function saveDocState(docId: string, state: DocState): void {

@@ -27,6 +27,7 @@ Open `test/sample.pdf` (drag & drop or *Open PDF*) to try the reader.
 Production build check:
 
 ```bash
+npm test           # vitest unit tests (study tools, stats, export, library)
 npm run build      # tsc --noEmit && vite build  -> dist/
 npm run preview    # serve the built app
 ```
@@ -42,7 +43,7 @@ npm run tauri dev     # run the desktop app in development
 npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/release/bundle/
 ```
 
-> ⚠️ Status honesty: v0.1–v0.3 were developed on a Linux VM **without a Rust
+> ⚠️ Status honesty: v0.1–v0.4 were developed on a Linux VM **without a Rust
 > toolchain**, so the Rust core has **not been compiled yet** and Windows
 > packaging is **untested** locally. The frontend build is verified
 > (`npm run build`). Since v0.3, GitHub Actions
@@ -50,7 +51,7 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
 > push to `main` — that CI run is the verification step for `src-tauri/`
 > and produces the MSI/NSIS installers as downloadable artifacts.
 
-## What works in v0.3 (frontend, browser-verifiable)
+## What works in v0.4 (frontend, browser-verifiable)
 
 - Open local PDFs via file picker or drag & drop (multiple at once);
   original files never modified. **Multi-tab**: tab bar with close/switch;
@@ -105,6 +106,32 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
 - **CI**: GitHub Actions builds the frontend on Ubuntu and the full Tauri
   Windows app (MSI + NSIS artifacts) on `windows-latest` for every push to
   `main` (manual steps, cargo cached).
+- **Study tools (local, extractive — not generative AI)**: summarize the
+  current page or a selection (sentences lifted verbatim from the document,
+  ranked by term frequency), key concepts with context sentences, and
+  flashcards generated from a selection or from all highlights
+  (definition and cloze cards). EN + FA stopwords and Persian/Arabic
+  normalisation included. Nothing is uploaded.
+- **Flashcards**: review mode (weakest cards first) with flip and
+  know / not-yet grading, persisted progress per card, export to Markdown
+  and Anki TSV.
+- **OCR for scanned pages** (tesseract.js, English + Persian): runs on the
+  current page, shows the recognised text with confidence, and OCR text is
+  searchable in the session (including from the main search box). The OCR
+  code is lazy-loaded. **First use needs internet** to download the worker,
+  WASM core and language data from a CDN; tesseract.js caches them in
+  IndexedDB afterwards. Bundling ~15 MB of language data into the
+  installer was judged impractical for now.
+- **Library**: recent documents with reading progress (% of distinct pages
+  visited), persisted; notes + highlights search across **all** known
+  documents. Reopening a recent document still needs picking the file
+  (progress/notes are kept); clicking an open one switches to its tab.
+- **Polish**: toast notifications (no more blocking alerts), busy/loading
+  overlay, empty states, visible keyboard focus, `prefers-reduced-motion`
+  respected, study streak + average session in stats.
+- **Unit tests**: vitest suite (30 tests) over summary/key-concept/
+  flashcard generation, stats aggregation, Markdown export, library
+  progress and OCR scaling; runs in CI before the frontend build.
 
 ## Not implemented yet (roadmap)
 
@@ -112,8 +139,9 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
   path is wired in the frontend but cannot be exercised until then).
 - Whole-document print; embedding notes/markers into the annotated PDF
   copy (currently highlights + ink only).
-- OCR for scanned PDFs and optional, clearly-labeled AI study tools
-  (summaries, flashcards) — later phases, offline reading stays the core.
+- Bundled offline OCR language data (first OCR use currently needs
+  internet once); generative-AI study features are not planned — the
+  extractive local tools above are the honest scope.
 - Persian-content sample PDF (needs font embedding/shaping; `test/sample.pdf`
   is English-only for now, regenerable via `scripts/make_sample_pdf.py`).
 
@@ -125,6 +153,11 @@ src/main.ts                 reader logic (PDF.js, search, highlights, timers)
 src/stats.ts                study time / pages / session history
 src/ambient.ts              WebAudio ambient noise (offline, generated)
 src/export.ts               Markdown + annotated-PDF export
+src/study.ts                extractive summary, key concepts, flashcards, notes search
+src/ocr.ts                  lazy tesseract.js OCR (eng+fas, CDN first use)
+src/library.ts              recent documents + reading progress
+src/toast.ts                toast notifications + busy overlay
+tests/                      vitest unit tests (npm test)
 .github/workflows/          CI: Ubuntu frontend + Windows Tauri build
 src/i18n.ts                 EN/FA strings + RTL switching
 src/storage.ts              local persistence (settings + per-document state)

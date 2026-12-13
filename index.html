@@ -14,17 +14,17 @@
           <span id="doc-title" class="doc-title"></span>
         </div>
         <div class="tb-group" id="nav-group">
-          <button id="btn-prev" class="btn icon" title="Previous page">‹</button>
+          <button id="btn-prev" class="btn icon" title="Previous page" aria-label="Previous page">‹</button>
           <input id="page-input" type="number" min="1" value="1" />
           <span id="page-count" class="muted">/ –</span>
-          <button id="btn-next" class="btn icon" title="Next page">›</button>
+          <button id="btn-next" class="btn icon" title="Next page" aria-label="Next page">›</button>
         </div>
         <div class="tb-group">
           <button id="btn-zoom-out" class="btn icon" title="Zoom out">−</button>
           <span id="zoom-label" class="muted">100%</span>
           <button id="btn-zoom-in" class="btn icon" title="Zoom in">+</button>
           <button id="btn-fit" class="btn" data-i18n="fitWidth">Fit width</button>
-          <button id="btn-bookmark" class="btn icon" title="Bookmark this page">☆</button>
+          <button id="btn-bookmark" class="btn icon" title="Bookmark this page" aria-label="Bookmark this page">☆</button>
           <button id="btn-print" class="btn icon" data-i18n-title="print" title="Print page">🖨</button>
           <button id="btn-annotate" class="btn" data-i18n="annotate">Annotate</button>
           <span class="marker-btns">
@@ -65,6 +65,9 @@
             <button data-tab="markers" class="side-tab" data-i18n="markers">Markers</button>
             <button data-tab="notes" class="side-tab" data-i18n="notes">Notes</button>
             <button data-tab="results" class="side-tab" data-i18n="results">Results</button>
+            <button data-tab="study" class="side-tab" data-i18n="study">Study</button>
+            <button data-tab="cards" class="side-tab" data-i18n="cards">Cards</button>
+            <button data-tab="library" class="side-tab" data-i18n="library">Library</button>
           </nav>
           <section id="tab-thumbs" class="side-panel active"><div id="thumbs"></div></section>
           <section id="tab-toc" class="side-panel"><div id="toc-list"></div></section>
@@ -76,6 +79,59 @@
             <div id="highlight-list"></div>
           </section>
           <section id="tab-results" class="side-panel"><ul id="search-results" class="plain-list"></ul></section>
+          <section id="tab-study" class="side-panel">
+            <p class="muted small" data-i18n="studyNote">Local extractive tools — sentences and terms lifted from your document on this device. Not generative AI, nothing is uploaded.</p>
+            <div class="study-actions">
+              <button id="btn-summarize-page" class="btn" data-i18n="summarizePage">Summarize this page</button>
+              <button id="btn-summarize-sel" class="btn" data-i18n="summarizeSelection">Summarize selection</button>
+              <button id="btn-concepts" class="btn" data-i18n="keyConcepts">Key concepts</button>
+              <button id="btn-cards-sel" class="btn" data-i18n="makeCardsSelection">Flashcards from selection</button>
+              <button id="btn-cards-hl" class="btn" data-i18n="makeCardsHighlights">Flashcards from highlights</button>
+            </div>
+            <div id="study-output" class="study-output" aria-live="polite"></div>
+            <h3 data-i18n="ocr">OCR this page</h3>
+            <p class="muted small" data-i18n="ocrNote">For scanned pages. First run downloads English+Persian OCR data (needs internet once); it is cached afterwards. OCR text is searchable in this session.</p>
+            <button id="btn-ocr" class="btn" data-i18n="ocr">OCR this page</button>
+            <div id="ocr-progress" class="muted small" hidden></div>
+            <div id="ocr-output" hidden>
+              <div class="row" style="justify-content:space-between">
+                <strong data-i18n="ocrText">OCR text</strong>
+                <span id="ocr-meta" class="muted small"></span>
+                <button id="btn-ocr-copy" class="btn" data-i18n="copyText">Copy</button>
+              </div>
+              <input id="ocr-search" type="search" data-i18n-ph="ocrSearchPh" placeholder="Search OCR text…" />
+              <p id="ocr-search-status" class="muted small"></p>
+              <pre id="ocr-text" class="ocr-text"></pre>
+            </div>
+          </section>
+          <section id="tab-cards" class="side-panel">
+            <div class="row" style="flex-wrap:wrap">
+              <button id="btn-review" class="btn primary" data-i18n="reviewCards">Review</button>
+              <button id="btn-cards-md" class="btn" data-i18n="exportCardsMd">Export cards (.md)</button>
+              <button id="btn-cards-anki" class="btn" data-i18n="exportCardsAnki">Export for Anki (.tsv)</button>
+            </div>
+            <div id="review-box" hidden>
+              <p id="review-count" class="muted small"></p>
+              <div id="flashcard" class="flashcard" tabindex="0" role="button" aria-label="Flashcard — activate to flip">
+                <div id="flashcard-front"></div>
+                <div id="flashcard-back" hidden></div>
+              </div>
+              <div class="row" style="justify-content:center">
+                <button id="btn-flip" class="btn" data-i18n="flip">Flip</button>
+                <button id="btn-know" class="btn primary" data-i18n="know">I know this</button>
+                <button id="btn-dontknow" class="btn" data-i18n="dontKnow">Not yet</button>
+              </div>
+            </div>
+            <div id="card-list"></div>
+          </section>
+          <section id="tab-library" class="side-panel">
+            <h3 data-i18n="recentDocs">Recent documents</h3>
+            <div id="recent-list"></div>
+            <h3 data-i18n="notesSearch">Search notes &amp; highlights (all documents)</h3>
+            <input id="notes-search" type="search" data-i18n-ph="notesSearchPh" placeholder="Search your notes…" />
+            <ul id="notes-results" class="plain-list"></ul>
+          </section>
+
         </aside>
 
         <main id="reader">

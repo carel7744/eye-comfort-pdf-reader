@@ -27,7 +27,19 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
   grayscale are CSS filters on the rendered canvas; themes color the UI
   chrome. Docs and UI say so explicitly. No medical claims anywhere.
 - **Offline-first.** Reading, annotation, themes, breaks and focus need no
-  network. OCR/AI study features are later, optional, and clearly labeled.
+  network. Study tools are local/extractive (no AI service). OCR is the
+  one exception: tesseract.js fetches worker/WASM/eng+fas language data
+  from a CDN on first use and caches them in IndexedDB; UI/docs label
+  this explicitly. Bundling the language data was judged impractical
+  (~15 MB) for now.
+- **Study tools are extractive, not generative.** `src/study.ts` ranks
+  verbatim sentences, counts terms (EN+FA stopwords, Persian/Arabic
+  normalisation) and generates definition/cloze flashcards from the
+  user's own text. Pure functions, unit-tested with vitest.
+- **Library registry enables cross-document search.** kv storage has no
+  key listing, so `ecpr:library` remembers known docIds; notes/highlights
+  search loads each registered document's state. Reading progress is
+  distinct visited pages (`visitedPages` in per-document state).
 - **Storage abstraction (v0.2).** `src/storage.ts` detects the Tauri shell
   (`isTauri()` from `@tauri-apps/api/core`): inside Tauri, settings and
   per-document state JSON go to SQLite via the Rust `kv_get`/`kv_set`
@@ -56,11 +68,12 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
   highlights + ink) shown via print CSS. Whole-document, text-selectable
   printing is future work.
 
-## Verification status (v0.3)
+## Verification status (v0.4)
 
-- ✅ Frontend: `npm run build` (TypeScript + Vite) passes; `vite preview`
+- ✅ Frontend: `npm run build` (TypeScript + Vite 8) passes; `vite preview`
   serves HTTP 200; sample PDF parses with a resolvable outline (TOC data
-  path verified in Node).
+  path verified in Node). `npm test` (vitest, 30 tests) passes and runs
+  in CI. OCR ships as a lazy chunk (0.7 kB + 17 kB shim).
 - ⚠️ Interactive behaviour (tabs, brush, markers, print dialog) is
   implemented but not yet exercised in a real browser/Windows shell.
 - ❌ Rust core: **not compiled locally** — the dev VM has no cargo/rustc.
@@ -82,5 +95,7 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
 4. Annotation: brush/markers in v0.2; Markdown + annotated-PDF export in v0.3.
 5. Comfort Assistant: session stats in v0.3; smarter break scheduling remains.
 6. Focus/productivity: daily stats + session history in v0.3; ambient sound added.
-7. OCR + optional AI study tools.
-8. Testing/performance/security/release.
+7. OCR + study tools: extractive summary/concepts/flashcards and
+   tesseract.js OCR done in v0.4 (first OCR use needs internet once).
+8. Testing/performance/security/release: unit tests + CI in v0.4;
+   interactive/Windows verification and release packaging remain.
