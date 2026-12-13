@@ -1,21 +1,29 @@
 name: Build
 
-# Frontend check on Linux (fast) + the real Windows Tauri build.
-# The Windows job is the verification step for the Rust core and the
-# MSI/NSIS installers, which cannot be compiled on the dev VM.
+# Quality gates (every push to main / stabilize branches and every PR):
+#   frontend  - typecheck, unit tests (vitest), production build, npm audit
+#   core      - Rust unit/integration/migration/recovery tests (Linux)
+#   e2e       - real-Chromium end-to-end tests against the production build
+#   windows   - real Tauri build (MSI + NSIS) on Windows
+#   smoke     - install the NSIS build silently, launch it with a PDF, check
+#               rendering + database + restart persistence, uninstall
+#   audit     - cargo audit (Rust dependencies)
+# Publishing a release (main / tags only) needs ALL of them to pass.
 
 on:
   push:
-    branches: [main]
+    branches: [main, "stabilize/**"]
     # Version tags additionally publish a GitHub Release (see release job),
     # so installers are downloadable without digging through Actions
     # artifacts (which need sign-in and expire).
     tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
   frontend:
-    name: Frontend build (Ubuntu)
+    name: Frontend (typecheck, unit tests, build, audit)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +34,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Dependency audit (production dependencies, high severity and above)
+        run: npm audit --omit=dev --audit-level=high
 
   core:
     name: Rust core tests (Ubuntu)
@@ -45,6 +55,46 @@ jobs:
       # The storage crate has no Tauri or webkit dependency, so the whole
       # persistence layer can be tested on Linux without a desktop toolchain.
       - run: cargo test --manifest-path crates/reader-core/Cargo.toml
+
+  e2e:
+    name: End-to-end (real Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: Install Playwright (not a project dependency, keeps the lockfile small)
+        run: |
+          npm install --no-save playwright@1.63
+          npx playwright install --with-deps chromium
+      - name: Generate synthetic PDF fixtures
+        run: |
+          pip install pymupdf
+          python3 scripts/make_fixtures.py
+      - run: npm run build
+      - name: Run e2e tests against the production build
+        run: node e2e/run.mjs
+
+  audit:
+    name: Rust dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit reader-core (committed lockfile)
+        run: cargo audit --file crates/reader-core/Cargo.lock
+      - name: Audit the desktop shell (resolved lockfile)
+        run: |
+          cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+          cargo audit --file src-tauri/Cargo.lock
 
   windows:
     name: Windows app (Tauri MSI + NSIS)
@@ -94,10 +144,36 @@ jobs:
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
 
+  smoke:
+    name: Windows install + launch smoke test
+    needs: [windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Download the installers built by the previous job
+        uses: actions/download-artifact@v4
+        with:
+          name: lumen-windows
+          path: installers
+      - name: Install Playwright (used only as a CDP client for WebView2)
+        run: npm install --no-save playwright@1.63
+      - name: Silent install, launch with a PDF, restart, uninstall
+        shell: bash
+        run: node scripts/windows-smoke.mjs installers smoke-out
+      - name: Upload screenshots and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-smoke
+          path: smoke-out
+
   release:
     name: Publish GitHub Release (tag builds only)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [frontend, windows]
+    needs: [frontend, core, e2e, audit, windows, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -142,8 +218,8 @@ jobs:
   # version to cut a release; re-running without a bump does nothing.
   publish:
     name: Publish release for the current version
-    if: github.ref == 'refs/heads/main'
-    needs: [frontend, core, windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [frontend, core, e2e, audit, windows, smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write

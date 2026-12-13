@@ -5,7 +5,7 @@
     "pdfjs-dist": "^4.2.67",
     "tesseract.js": "^7.0.0"
   },
-  "description": "Lumen — a Windows-first, eye-comfort PDF study reader: Rust storage core, Tauri v2 shell, TypeScript + PDF.js reader, FA/EN.",
+  "description": "Lumen \u2014 a Windows-first, eye-comfort PDF study reader: Rust storage core, Tauri v2 shell, TypeScript + PDF.js reader, FA/EN.",
   "devDependencies": {
     "@tauri-apps/cli": "^2.1.0",
     "typescript": "^5.6.3",
@@ -17,11 +17,15 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
-    "preview": "vite preview",
-    "tauri": "tauri",
-    "predev": "node scripts/copy-pdfjs-assets.mjs",
+    "fixtures": "python3 scripts/make_fixtures.py",
     "prebuild": "node scripts/copy-pdfjs-assets.mjs",
+    "predev": "node scripts/copy-pdfjs-assets.mjs",
+    "preview": "vite preview",
+    "smoke:windows": "node scripts/windows-smoke.mjs",
+    "tauri": "tauri",
     "test": "vitest run",
+    "test:e2e": "node e2e/run.mjs",
+    "test:rust": "cargo test --manifest-path crates/reader-core/Cargo.toml",
     "test:watch": "vitest"
   },
   "type": "module",
