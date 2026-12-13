@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.1.0 — 2026-12-14
+
+Stabilisation release: the 1.0 line hardened end to end, with publishing now
+gated on every check passing.
+
+### Fixed
+- **Persian/Arabic search**: cross-span, RTL-robust matching — Arabic-letter
+  queries (ك/ي variants, split words, visual order) now find Persian text.
+  Text folding is shared between the frontend and the Rust core, covered by
+  common test vectors.
+- **Break/focus timers**: deadline-based clocks instead of tick counting, so
+  sleep/throttling no longer drifts them; breaks can be made skippable.
+- **Viewer rendering**: scheduler-based rendering with per-page sizes,
+  cancellable renders and instant anchor restore on zoom.
+- **Data durability**: ordered write queue with retry and user-visible
+  failure, flush on hide/close, per-page highlights.
+- **Storage core**: transactional toggles, soft library removal, safe
+  settings load, schema migration v2 with backup/recovery, path validation.
+- **Shell security**: CSP, least-privilege capabilities, save-path
+  allow-list, PDF-only reads, CLI open-file, startup recovery notice and an
+  exit checkpoint.
+
+### Changed
+- **rusqlite 0.32 → 0.44** (libsqlite3-sys 0.41), clearing RUSTSEC-2026-0459.
+- Restored the `Res` type and `AppState::with` in the Tauri commands layer
+  (61 Windows compile errors).
+
+### Tests / CI
+- Synthetic PDF fixtures and a real-browser e2e harness (repro + stress,
+  including a 200-page Persian document); fixture generation now requires a
+  Persian-capable font (Noto/DejaVu) instead of silently producing `???`.
+- Publishing is gated on frontend, Rust core, e2e, dependency audit, the
+  Windows MSI/NSIS build and a real Windows install/launch smoke test
+  (debug port forwarded via window browser args, hardened diagnostics).
+
 ## 1.0.1 — 2026-12-13
 
 Fixes from the first real run on Windows.
