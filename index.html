@@ -3,268 +3,107 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Eye-Comfort PDF Study Reader</title>
+    <meta name="color-scheme" content="dark light" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1a17'/%3E%3Cpath d='M11 8h7a5 5 0 0 1 0 10h-7z' fill='none' stroke='%23e0c088' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <title>Lumen — PDF Study Reader</title>
   </head>
   <body>
-    <div id="app">
-      <header id="toolbar">
-        <div class="tb-group">
-          <button id="btn-open" class="btn primary" data-i18n="open">Open PDF</button>
-          <input id="file-input" type="file" accept="application/pdf,.pdf" multiple hidden />
-          <span id="doc-title" class="doc-title"></span>
-        </div>
-        <div class="tb-group" id="nav-group">
-          <button id="btn-prev" class="btn icon" title="Previous page" aria-label="Previous page">‹</button>
-          <input id="page-input" type="number" min="1" value="1" />
-          <span id="page-count" class="muted">/ –</span>
-          <button id="btn-next" class="btn icon" title="Next page" aria-label="Next page">›</button>
-        </div>
-        <div class="tb-group">
-          <button id="btn-zoom-out" class="btn icon" title="Zoom out">−</button>
-          <span id="zoom-label" class="muted">100%</span>
-          <button id="btn-zoom-in" class="btn icon" title="Zoom in">+</button>
-          <button id="btn-fit" class="btn" data-i18n="fitWidth">Fit width</button>
-          <button id="btn-bookmark" class="btn icon" title="Bookmark this page" aria-label="Bookmark this page">☆</button>
-          <button id="btn-print" class="btn icon" data-i18n-title="print" title="Print page">🖨</button>
-          <button id="btn-annotate" class="btn" data-i18n="annotate">Annotate</button>
-          <span class="marker-btns">
-            <button class="btn icon marker-toggle" data-kind="important" title="Important">❗</button>
-            <button class="btn icon marker-toggle" data-kind="question" title="Question">❓</button>
-            <button class="btn icon marker-toggle" data-kind="review" title="Review">🔁</button>
-          </span>
-        </div>
-        <div class="tb-group grow">
-          <input id="search-input" type="search" data-i18n-ph="searchPh" placeholder="Search in PDF…" />
-          <span id="search-status" class="muted"></span>
-        </div>
-        <div class="tb-group">
-          <select id="theme-select" title="Theme">
-            <option value="deep-dark">Deep Dark</option>
-            <option value="warm-dark">Warm Dark</option>
-            <option value="sepia">Sepia</option>
-            <option value="warm-light">Warm Light</option>
-            <option value="natural">Natural</option>
-            <option value="custom">Custom</option>
-          </select>
-          <button id="btn-fullscreen" class="btn icon" data-i18n-title="fullscreen" title="Distraction-free (F)">⛶</button>
-          <button id="btn-stats" class="btn icon" data-i18n-title="stats" title="Study stats">📊</button>
-          <button id="btn-help" class="btn icon" data-i18n-title="shortcuts" title="Keyboard shortcuts (?)">?</button>
-          <button id="btn-lang" class="btn">فارسی</button>
-          <button id="btn-settings" class="btn icon" title="Comfort & focus settings">⚙</button>
-        </div>
-      </header>
+    <div class="app" id="app" data-panel="open">
+      <nav class="rail" id="rail" aria-label="Sections"></nav>
 
-      <nav id="tab-bar" hidden></nav>
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar__head">
+          <span class="sidebar__title" id="panel-title">Pages</span>
+          <button class="btn btn--icon btn--ghost" id="panel-close" aria-label="Hide panel"></button>
+        </div>
+        <div class="sidebar__body" id="panel-body"></div>
+      </aside>
 
-      <div id="layout">
-        <aside id="sidebar">
-          <nav id="side-tabs">
-            <button data-tab="thumbs" class="side-tab active" data-i18n="pages">Pages</button>
-            <button data-tab="toc" class="side-tab" data-i18n="toc">Contents</button>
-            <button data-tab="marks" class="side-tab" data-i18n="bookmarks">Bookmarks</button>
-            <button data-tab="markers" class="side-tab" data-i18n="markers">Markers</button>
-            <button data-tab="notes" class="side-tab" data-i18n="notes">Notes</button>
-            <button data-tab="results" class="side-tab" data-i18n="results">Results</button>
-            <button data-tab="study" class="side-tab" data-i18n="study">Study</button>
-            <button data-tab="cards" class="side-tab" data-i18n="cards">Cards</button>
-            <button data-tab="library" class="side-tab" data-i18n="library">Library</button>
-          </nav>
-          <section id="tab-thumbs" class="side-panel active"><div id="thumbs"></div></section>
-          <section id="tab-toc" class="side-panel"><div id="toc-list"></div></section>
-          <section id="tab-marks" class="side-panel"><ul id="bookmark-list" class="plain-list"></ul></section>
-          <section id="tab-markers" class="side-panel"><ul id="marker-list" class="plain-list"></ul></section>
-          <section id="tab-notes" class="side-panel">
-            <label class="muted" id="note-label" data-i18n="noteForPage">Note for this page</label>
-            <textarea id="page-note" rows="8"></textarea>
-            <div id="highlight-list"></div>
-          </section>
-          <section id="tab-results" class="side-panel"><ul id="search-results" class="plain-list"></ul></section>
-          <section id="tab-study" class="side-panel">
-            <p class="muted small" data-i18n="studyNote">Local extractive tools — sentences and terms lifted from your document on this device. Not generative AI, nothing is uploaded.</p>
-            <div class="study-actions">
-              <button id="btn-summarize-page" class="btn" data-i18n="summarizePage">Summarize this page</button>
-              <button id="btn-summarize-sel" class="btn" data-i18n="summarizeSelection">Summarize selection</button>
-              <button id="btn-concepts" class="btn" data-i18n="keyConcepts">Key concepts</button>
-              <button id="btn-cards-sel" class="btn" data-i18n="makeCardsSelection">Flashcards from selection</button>
-              <button id="btn-cards-hl" class="btn" data-i18n="makeCardsHighlights">Flashcards from highlights</button>
-            </div>
-            <div id="study-output" class="study-output" aria-live="polite"></div>
-            <h3 data-i18n="ocr">OCR this page</h3>
-            <p class="muted small" data-i18n="ocrNote">For scanned pages. First run downloads English+Persian OCR data (needs internet once); it is cached afterwards. OCR text is searchable in this session.</p>
-            <button id="btn-ocr" class="btn" data-i18n="ocr">OCR this page</button>
-            <div id="ocr-progress" class="muted small" hidden></div>
-            <div id="ocr-output" hidden>
-              <div class="row" style="justify-content:space-between">
-                <strong data-i18n="ocrText">OCR text</strong>
-                <span id="ocr-meta" class="muted small"></span>
-                <button id="btn-ocr-copy" class="btn" data-i18n="copyText">Copy</button>
+      <main class="stage" id="stage">
+        <header class="topbar" id="topbar" data-tauri-drag-region>
+          <div class="topbar__doc">
+            <span class="topbar__name" id="doc-name">Lumen</span>
+            <span class="topbar__meta" id="doc-meta"></span>
+          </div>
+          <div class="topbar__cluster" id="topbar-cluster"></div>
+        </header>
+
+        <div class="viewport" id="viewport">
+          <div class="pages" id="pages"></div>
+          <div class="empty-state" id="empty-state">
+            <div class="empty-state__inner">
+              <div class="empty-state__mark" id="empty-mark"></div>
+              <h1 id="empty-title">Open a PDF to start studying</h1>
+              <p id="empty-hint">Drag a PDF here, or press Ctrl + O. Files never leave your device.</p>
+              <div class="empty-state__actions">
+                <button class="btn btn--primary" id="empty-open">Open PDF</button>
+                <button class="btn btn--outline" id="empty-library">Library</button>
               </div>
-              <input id="ocr-search" type="search" data-i18n-ph="ocrSearchPh" placeholder="Search OCR text…" />
-              <p id="ocr-search-status" class="muted small"></p>
-              <pre id="ocr-text" class="ocr-text"></pre>
-            </div>
-          </section>
-          <section id="tab-cards" class="side-panel">
-            <div class="row" style="flex-wrap:wrap">
-              <button id="btn-review" class="btn primary" data-i18n="reviewCards">Review</button>
-              <button id="btn-cards-md" class="btn" data-i18n="exportCardsMd">Export cards (.md)</button>
-              <button id="btn-cards-anki" class="btn" data-i18n="exportCardsAnki">Export for Anki (.tsv)</button>
-            </div>
-            <div id="review-box" hidden>
-              <p id="review-count" class="muted small"></p>
-              <div id="flashcard" class="flashcard" tabindex="0" role="button" aria-label="Flashcard — activate to flip">
-                <div id="flashcard-front"></div>
-                <div id="flashcard-back" hidden></div>
-              </div>
-              <div class="row" style="justify-content:center">
-                <button id="btn-flip" class="btn" data-i18n="flip">Flip</button>
-                <button id="btn-know" class="btn primary" data-i18n="know">I know this</button>
-                <button id="btn-dontknow" class="btn" data-i18n="dontKnow">Not yet</button>
-              </div>
-            </div>
-            <div id="card-list"></div>
-          </section>
-          <section id="tab-library" class="side-panel">
-            <h3 data-i18n="recentDocs">Recent documents</h3>
-            <div id="recent-list"></div>
-            <h3 data-i18n="notesSearch">Search notes &amp; highlights (all documents)</h3>
-            <input id="notes-search" type="search" data-i18n-ph="notesSearchPh" placeholder="Search your notes…" />
-            <ul id="notes-results" class="plain-list"></ul>
-          </section>
-
-        </aside>
-
-        <main id="reader">
-          <div id="empty-state">
-            <div class="empty-card">
-              <div class="empty-icon">📖</div>
-              <h1 data-i18n="emptyTitle">Open a PDF to start studying</h1>
-              <p class="muted" data-i18n="emptyHint">Drag &amp; drop a PDF here, or use Open PDF. Files stay on your device.</p>
+              <div class="recent-strip" id="recent-strip"></div>
             </div>
           </div>
-          <div id="page-wrap" hidden>
-            <div id="page-box">
-              <canvas id="page-canvas"></canvas>
-              <div id="highlight-layer"></div>
-              <div id="text-layer" class="textLayer"></div>
-              <canvas id="ink-layer"></canvas>
-            </div>
-          </div>
-          <div id="annotate-bar" hidden>
-            <button class="btn tool-btn active" data-tool="pen" data-i18n="pen">Pen</button>
-            <button class="btn tool-btn" data-tool="highlighter" data-i18n="highlighter">Highlighter</button>
-            <button class="btn tool-btn" data-tool="eraser" data-i18n="eraser">Eraser</button>
-            <input id="brush-color" type="color" value="#d64545" title="Color" />
-            <label class="muted"><span data-i18n="brushSize">Size</span>
-              <input id="brush-size" type="range" min="1" max="24" value="3" /></label>
-            <label class="muted"><span data-i18n="brushOpacity">Opacity</span>
-              <input id="brush-opacity" type="range" min="10" max="100" value="90" /></label>
-            <button id="btn-clear-ink" class="btn" data-i18n="clearPageInk">Clear page ink</button>
-          </div>
-          <div id="highlight-pop" hidden>
-            <span class="muted" data-i18n="highlight">Highlight</span>
-            <button class="swatch" data-color="#ffd54d" style="background:#ffd54d"></button>
-            <button class="swatch" data-color="#8fd18b" style="background:#8fd18b"></button>
-            <button class="swatch" data-color="#7fc4e8" style="background:#7fc4e8"></button>
-            <button class="swatch" data-color="#f2a0b5" style="background:#f2a0b5"></button>
-          </div>
-        </main>
-
-        <aside id="settings" hidden>
-          <h2 data-i18n="comfort">Reading comfort</h2>
-          <label><span data-i18n="brightness">Page brightness</span><input id="adj-brightness" type="range" min="50" max="115" value="100" /></label>
-          <label><span data-i18n="warmth">Warmth</span><input id="adj-warmth" type="range" min="0" max="80" value="0" /></label>
-          <label><span data-i18n="contrast">Contrast</span><input id="adj-contrast" type="range" min="60" max="130" value="100" /></label>
-          <label class="check"><input id="adj-gray" type="checkbox" /> <span data-i18n="grayscale">Grayscale page</span></label>
-          <p class="muted small" data-i18n="adjNote">These adjustments apply to the rendered page, not the PDF file.</p>
-
-
-          <h2 data-i18n="customTheme">Custom theme</h2>
-          <div class="row color-row">
-            <label><span data-i18n="customBg">Background</span><input id="custom-bg" type="color" /></label>
-            <label><span data-i18n="customText">Text</span><input id="custom-text" type="color" /></label>
-            <label><span data-i18n="customAccent">Accent</span><input id="custom-accent" type="color" /></label>
-          </div>
-          <label><span data-i18n="customContrast">Text contrast</span>
-            <input id="custom-contrast" type="range" min="40" max="100" value="100" /></label>
-          <label><span data-i18n="readingWidth">Reading width (%)</span>
-            <input id="reading-width" type="range" min="50" max="100" step="5" value="100" /></label>
-          <p class="muted small" data-i18n="customNote">Pick “Custom” in the theme menu to use these colors.</p>
-
-          <h2 data-i18n="ambient">Ambient sound</h2>
-          <label><select id="ambient-kind">
-            <option value="off" data-i18n="ambientOff">Off</option>
-            <option value="brown" data-i18n="ambientBrown">Brown noise</option>
-            <option value="rain" data-i18n="ambientRain">Rain-like</option>
-          </select></label>
-          <label><span data-i18n="ambientVolume">Volume</span>
-            <input id="ambient-volume" type="range" min="0" max="100" value="25" /></label>
-          <p class="muted small" data-i18n="ambientNote">Generated on this device, works offline. Off by default.</p>
-
-          <h2 data-i18n="stats">Study stats</h2>
-          <div id="stats-panel" class="muted small"></div>
-
-          <h2 data-i18n="exportMd">Export notes (.md)</h2>
-          <div class="row">
-            <button id="btn-export-md" class="btn" data-i18n="exportMd">Export notes (.md)</button>
-          </div>
-          <div class="row" style="margin-top:8px">
-            <button id="btn-export-pdf" class="btn" data-i18n="exportPdf">Export annotated copy (PDF)</button>
-          </div>
-          <p class="muted small" data-i18n="exportNote">Markdown includes highlights, notes, markers and bookmarks. The annotated PDF copy embeds highlights and ink only; the original file is never modified.</p>
-
-          <h2 data-i18n="breaks">Break reminders (20-20-20)</h2>
-          <label><span data-i18n="breakEvery">Remind every (minutes)</span>
-            <input id="break-interval" type="number" min="0.05" step="0.05" value="20" /></label>
-          <label><span data-i18n="breakLength">Break length (seconds)</span>
-            <input id="break-duration" type="number" min="5" step="5" value="20" /></label>
-          <p class="muted small" id="break-next"></p>
-          <p class="muted small" data-i18n="breakNote">A gentle routine reminder — look at something far away, blink, breathe, move a little. It is not a medical treatment.</p>
-
-          <h2 data-i18n="focus">Focus timer</h2>
-          <div id="focus-display">25:00</div>
-          <div class="row">
-            <button id="focus-toggle" class="btn primary" data-i18n="start">Start</button>
-            <button id="focus-reset" class="btn" data-i18n="reset">Reset</button>
-            <select id="focus-minutes">
-              <option value="15">15</option><option value="25" selected>25</option>
-              <option value="45">45</option><option value="60">60</option>
-            </select>
-          </div>
-        </aside>
-      </div>
-
-      <div id="break-overlay" hidden>
-        <div class="break-card">
-          <div class="empty-icon">🌿</div>
-          <h1 data-i18n="breakTitle">Time for a short break</h1>
-          <p data-i18n="breakBody">Look at something about 6 metres (20 feet) away. Blink slowly, breathe, roll your shoulders.</p>
-          <div id="break-countdown">20</div>
-          <p class="muted" data-i18n="breakWait">Reading resumes when the countdown ends.</p>
         </div>
-      </div>
 
-      <div id="shortcuts-overlay" hidden>
-        <div class="shortcuts-card">
-          <h1 data-i18n="shortcuts">Keyboard shortcuts</h1>
-          <table class="shortcuts-table">
-            <tr><td><kbd>Ctrl/⌘ + O</kbd></td><td data-i18n="scOpen">Open PDF</td></tr>
-            <tr><td><kbd>Ctrl/⌘ + P</kbd></td><td data-i18n="scPrint">Print current page</td></tr>
-            <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td data-i18n="scNav">Previous / next page</td></tr>
-            <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td data-i18n="scZoom">Zoom in / out</td></tr>
-            <tr><td><kbd>0</kbd></td><td data-i18n="scFit">Fit width</td></tr>
-            <tr><td><kbd>B</kbd></td><td data-i18n="scBookmark">Bookmark page</td></tr>
-            <tr><td><kbd>A</kbd></td><td data-i18n="scAnnotate">Toggle annotate mode</td></tr>
-            <tr><td><kbd>F</kbd> / <kbd>F11</kbd></td><td data-i18n="scFullscreen">Distraction-free fullscreen</td></tr>
-            <tr><td><kbd>?</kbd></td><td data-i18n="scHelp">This help</td></tr>
-            <tr><td><kbd>Esc</kbd></td><td data-i18n="scEsc">Close help / exit annotate mode</td></tr>
-          </table>
-          <button id="btn-close-help" class="btn primary" data-i18n="close">Close</button>
-        </div>
-      </div>
-      <div id="print-area" aria-hidden="true"></div>
-      <div id="drop-veil" hidden><span data-i18n="dropHere">Drop the PDF to open it</span></div>
+        <div class="dock" id="dock"><div class="dock__inner" id="dock-inner"></div></div>
+        <aside class="drawer" id="drawer" data-open="false" aria-label="Settings"></aside>
+        <div class="seltool" id="seltool" hidden></div>
+      </main>
     </div>
+
+    <div class="palette" id="palette" hidden>
+      <div class="palette__box" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div class="palette__input" id="palette-input-wrap">
+          <input id="palette-input" type="text" placeholder="Search commands…" aria-label="Search commands" />
+        </div>
+        <div class="palette__list" id="palette-list" role="listbox"></div>
+        <div class="palette__foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> run</span>
+          <span><kbd>Esc</kbd> close</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal" id="shortcuts" hidden>
+      <div class="modal__box" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+        <h2 class="modal__title" id="shortcuts-title">Keyboard shortcuts</h2>
+        <div class="keys" id="shortcuts-list"></div>
+      </div>
+    </div>
+
+    <div class="break" id="break" hidden>
+      <div class="break__inner">
+        <span class="break__eyebrow" id="break-eyebrow">Rest your eyes</span>
+        <h1 class="break__title" id="break-title">Time for a short break</h1>
+        <div class="break__ring">
+          <svg viewBox="0 0 208 208" aria-hidden="true">
+            <circle class="track" cx="104" cy="104" r="98"></circle>
+            <circle class="prog" id="break-prog" cx="104" cy="104" r="98"
+                    stroke-dasharray="615.75" stroke-dashoffset="0"></circle>
+          </svg>
+          <div class="break__breathe" id="break-breathe"></div>
+          <div class="break__count"><span id="break-count">20</span><br /><small id="break-unit">seconds</small></div>
+        </div>
+        <div class="break__guide">
+          <span class="break__step" id="break-step">Look at something far away</span>
+          <p class="break__note" id="break-note">Reading resumes automatically when the countdown ends.</p>
+        </div>
+        <div class="break__meta">
+          <span id="break-meta-left"></span>
+          <span id="break-meta-right"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="busy" id="busy" hidden><div class="spinner"></div></div>
+    <div class="drop-veil" id="drop-veil" hidden>
+      <div class="drop-veil__box" id="drop-box">Drop to open</div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

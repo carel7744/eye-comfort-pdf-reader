@@ -9,3 +9,7 @@ src-tauri/gen/
 !test/sample.pdf
 .env*
 public/pdfjs/
+
+# Local scratch
+.tmp/
+crates/reader-core/target/

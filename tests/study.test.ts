@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  tokenize, splitSentences, summarize, keyConcepts, generateFlashcards,
-  flashcardsToMarkdown, flashcardsToAnkiTsv, searchNotes, normalizeText,
-} from "../src/study";
+  tokenize, splitSentences, summarize, keyConcepts, generateCards,
+  cardsToMarkdown, cardsToAnkiTsv, normalizeText,
+} from "../src/features/study";
 
 const EN_TEXT = [
   "Reading comfort depends on lighting, contrast and regular breaks during long study sessions.",
@@ -81,12 +81,12 @@ describe("keyConcepts", () => {
   });
 });
 
-describe("generateFlashcards", () => {
+describe("generateCards", () => {
   let n = 0;
   const id = () => `id-${++n}`;
 
   it("turns 'Term: definition' into a card", () => {
-    const cards = generateFlashcards(
+    const cards = generateCards(
       [{ text: "Photosynthesis: the process plants use to convert sunlight into energy.",
          source: "bio.pdf", page: 4 }], id, 1000);
     expect(cards).toHaveLength(1);
@@ -97,7 +97,7 @@ describe("generateFlashcards", () => {
 
   it("makes cloze cards from a passage and dedupes fronts", () => {
     const input = { text: EN_TEXT, source: "reader.pdf", page: 1 };
-    const cards = generateFlashcards([input, input], id, 1000);
+    const cards = generateCards([input, input], id, 1000);
     expect(cards.length).toBeGreaterThanOrEqual(1);
     expect(cards.length).toBeLessThanOrEqual(3);
     expect(cards[0].front).toContain("____");
@@ -106,61 +106,36 @@ describe("generateFlashcards", () => {
   });
 
   it("falls back to a recall card for short passages", () => {
-    const cards = generateFlashcards(
+    const cards = generateCards(
       [{ text: "Water boils at one hundred degrees.", source: "chem.pdf", page: 2 }], id, 1000);
     expect(cards).toHaveLength(1);
     expect(cards[0].back).toContain("Water boils");
   });
 
   it("skips tiny inputs", () => {
-    expect(generateFlashcards([{ text: "hi", source: "x.pdf", page: 1 }], id)).toEqual([]);
+    expect(generateCards([{ text: "hi", source: "x.pdf", page: 1 }], id)).toEqual([]);
   });
 });
 
 describe("flashcard export", () => {
-  const cards = generateFlashcards(
+  const cards = generateCards(
     [{ text: "Mitochondria: the organelle that produces most cellular energy.",
        source: "bio.pdf", page: 7 }], () => "fixed", 1000);
 
   it("markdown includes front, back and source", () => {
-    const md = flashcardsToMarkdown(cards);
+    const md = cardsToMarkdown(cards);
     expect(md).toContain("## Mitochondria");
     expect(md).toContain("bio.pdf — page 7");
   });
   it("anki TSV is tab-separated with <br> and tags", () => {
-    const tsv = flashcardsToAnkiTsv(cards);
+    const tsv = cardsToAnkiTsv(cards);
     const cols = tsv.trim().split("\t");
     expect(cols).toHaveLength(3);
     expect(cols[0]).toBe("Mitochondria");
     expect(cols[2]).toContain("page-7");
   });
   it("empty exports are safe", () => {
-    expect(flashcardsToMarkdown([])).toContain("No flashcards");
-    expect(flashcardsToAnkiTsv([])).toBe("");
-  });
-});
-
-describe("searchNotes", () => {
-  const docs = [
-    { docId: "a", name: "physics.pdf",
-      notes: { "3": "Remember the torque formula for the exam", "5": "unrelated" },
-      highlights: [{ page: 3, text: "Torque is force times lever arm" }] },
-    { docId: "b", name: "زیست.pdf",
-      notes: { "2": "فتوسنتز در کلروپلاست انجام می‌شود" }, highlights: [] },
-  ];
-
-  it("finds notes and highlights across documents, case-insensitive", () => {
-    const hits = searchNotes(docs, "TORQUE");
-    expect(hits).toHaveLength(2);
-    expect(hits.map((h) => h.kind).sort()).toEqual(["highlight", "note"]);
-    expect(hits[0].docName).toBe("physics.pdf");
-  });
-  it("finds Persian notes", () => {
-    const hits = searchNotes(docs, "فتوسنتز");
-    expect(hits).toHaveLength(1);
-    expect(hits[0].page).toBe(2);
-  });
-  it("ignores tiny queries", () => {
-    expect(searchNotes(docs, "t")).toEqual([]);
+    expect(cardsToMarkdown([])).toContain("No flashcards");
+    expect(cardsToAnkiTsv([])).toBe("");
   });
 });

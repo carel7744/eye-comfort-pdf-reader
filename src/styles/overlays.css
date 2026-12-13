@@ -1,0 +1,257 @@
+/* ============================================================
+   Break experience, focus timer, modals
+   ============================================================ */
+
+.break {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  background:
+    radial-gradient(90% 70% at 50% 0%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--desk-2), var(--desk));
+  color: var(--text);
+  animation: fade-in 420ms var(--ease);
+}
+
+.break[hidden] { display: none; }
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.break__inner {
+  width: min(560px, 92vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-5);
+  text-align: center;
+}
+
+.break__eyebrow {
+  font-size: 11px;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.break__title {
+  font-family: var(--font-read);
+  font-size: 27px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  margin: 0;
+}
+
+.break__ring {
+  position: relative;
+  width: 208px;
+  height: 208px;
+  display: grid;
+  place-items: center;
+}
+
+.break__ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+
+.break__ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.break__ring .track { stroke: var(--line-strong); }
+.break__ring .prog {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 900ms linear;
+}
+
+.break__breathe {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--accent) 55%, transparent), color-mix(in oklab, var(--accent) 12%, transparent));
+  display: grid;
+  place-items: center;
+  animation: breathe 10s var(--ease) infinite;
+  box-shadow: 0 0 60px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+@keyframes breathe {
+  0%, 100% { transform: scale(.72); opacity: .75; }
+  40% { transform: scale(1); opacity: 1; }
+  60% { transform: scale(1); opacity: 1; }
+}
+
+.break__count {
+  position: absolute;
+  font-size: 30px;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+
+.break__count small { font-size: 12px; color: var(--text-faint); letter-spacing: .1em; }
+
+.break__guide {
+  min-height: 46px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.break__step {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.break__note {
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.6;
+  max-width: 42ch;
+  margin: 0;
+}
+
+.break__meta {
+  display: flex;
+  gap: var(--sp-4);
+  font-size: 11px;
+  color: var(--text-faint);
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-3);
+  width: 100%;
+  justify-content: center;
+}
+
+/* focus timer chip in the topbar */
+
+.focus-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px 0 9px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--line-strong);
+  background: var(--elev);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.focus-chip[data-running="true"] {
+  border-color: color-mix(in oklab, var(--accent) 55%, transparent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.focus-chip__ring { width: 14px; height: 14px; }
+.focus-chip__ring circle { fill: none; stroke-width: 2.4; }
+.focus-chip__ring .track { stroke: var(--line-strong); }
+.focus-chip__ring .prog { stroke: currentColor; stroke-linecap: round; }
+
+/* modal (shortcuts) */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-5);
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(4px);
+}
+
+.modal[hidden] { display: none; }
+
+.modal__box {
+  width: min(520px, 94vw);
+  max-height: 82vh;
+  overflow-y: auto;
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .5);
+  padding: var(--sp-5);
+}
+
+.modal__title { font-size: 15px; font-weight: 650; margin: 0 0 var(--sp-4); }
+
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 8px var(--sp-4); align-items: center; }
+.keys__label { font-size: 12.5px; color: var(--text-dim); }
+.keys__combo { display: flex; gap: 3px; justify-content: flex-end; }
+
+/* review (flashcards) */
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  background: var(--elev);
+  border: 1px solid var(--line);
+}
+
+.review__count { font-size: 11px; color: var(--text-faint); text-align: center; }
+
+.review__card {
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-4);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  cursor: pointer;
+}
+
+.review__back {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px dashed var(--line-strong);
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+.review__actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+
+/* ---------- printing ---------- */
+
+.print-area { display: none; }
+
+body[data-printing="true"] .app,
+body[data-printing="true"] .toasts,
+body[data-printing="true"] .busy { display: none !important; }
+
+body[data-printing="true"] .print-area { display: block; }
+
+@media print {
+  html, body { overflow: visible; background: #fff; }
+  .app, .toasts, .busy, .drawer, .dock, .seltool { display: none !important; }
+  .print-area { display: block !important; }
+  .print-area img { width: 100%; height: auto; display: block; }
+}
+
+/* ---------- recognized text ---------- */
+
+.ocr-text {
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--r-sm);
+  background: var(--elev);
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 320px;
+  overflow: auto;
+}
