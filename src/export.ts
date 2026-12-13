@@ -3,11 +3,19 @@
  *  - Markdown export of a document's highlights, notes, markers and
  *    bookmarks, downloaded as a .md file.
  *  - Annotated-copy export: a NEW PDF (original untouched) with highlight
- *    rectangles and freehand ink drawn onto the pages via pdf-lib.
- *    Notes/markers/bookmarks are not embedded in the PDF copy — use the
- *    Markdown export for those.
+ *    rectangles and freehand ink drawn onto the pages via pdf-lib (v0.5:
+ *    per-page notes, markers and bookmarks are embedded too — as sticky
+ *    -note text annotations, which carry full Unicode incl. Persian,
+ *    plus a small visible badge drawn in the page margin).
  */
-import { PDFDocument, rgb } from "pdf-lib";
+import {
+  PDFDocument,
+  PDFHexString,
+  PDFName,
+  StandardFonts,
+  rgb,
+  type PDFPage,
+} from "pdf-lib";
 import type { DocState, MarkerKind } from "./storage";
 
 const MARKER_LABEL: Record<MarkerKind, string> = {
@@ -71,16 +79,61 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
 }
 
+const MARKER_BADGE: Record<MarkerKind, { glyph: string; color: [number, number, number] }> = {
+  important: { glyph: "!", color: [0.85, 0.25, 0.2] },
+  question: { glyph: "?", color: [0.15, 0.45, 0.85] },
+  review: { glyph: "R", color: [0.15, 0.65, 0.35] },
+};
+
 /**
- * Draw highlights + ink onto a copy of the original bytes.
+ * Attach a sticky-note (Text) annotation to a page. Contents/title are
+ * written as UTF-16BE hex strings, so Persian notes survive intact —
+ * unlike drawn page text, which the standard PDF fonts cannot encode.
+ * `slot` stacks several notes down the top-right margin without overlap.
+ */
+function addStickyNote(
+  pdf: PDFDocument,
+  page: PDFPage,
+  slot: number,
+  title: string,
+  contents: string,
+  color: [number, number, number],
+): void {
+  const { width, height } = page.getSize();
+  const size = 18;
+  const x = Math.max(0, width - size - 6);
+  const y = Math.max(0, height - size - 6 - slot * (size + 4));
+  const annot = pdf.context.obj({
+    Type: "Annot",
+    Subtype: "Text",
+    Rect: [x, y, x + size, y + size],
+    Contents: PDFHexString.fromText(contents),
+    T: PDFHexString.fromText(title),
+    Name: "Comment",
+    C: color,
+    F: 4, // print flag
+    Open: false,
+  });
+  const ref = pdf.context.register(annot);
+  const existing = page.node.lookup(PDFName.of("Annots"));
+  if (existing && "push" in existing) {
+    (existing as { push: (r: unknown) => void }).push(ref);
+  } else {
+    page.node.set(PDFName.of("Annots"), pdf.context.obj([ref]));
+  }
+}
+
+/**
+ * Draw highlights + ink onto a copy of the original bytes, and embed
+ * notes/markers/bookmarks as sticky-note annotations with margin badges.
  * Stored coordinates are page-relative with origin at top-left; PDF
  * coordinates have origin at bottom-left, hence the y flips.
+ * Returns the new PDF bytes (separated from download for unit tests).
  */
-export async function exportAnnotatedPdf(
-  docName: string,
+export async function buildAnnotatedPdfBytes(
   originalBytes: ArrayBuffer,
   state: DocState,
-): Promise<void> {
+): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(originalBytes.slice(0));
   const pages = pdf.getPages();
   for (const hl of state.highlights) {
@@ -114,7 +167,74 @@ export async function exportAnnotatedPdf(
       });
     }
   }
-  const bytes = await pdf.save();
+  // Notes, markers, bookmarks -> sticky-note annotations + margin badges.
+  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const slotByPage = new Map<number, number>();
+  const nextSlot = (pageNum: number): number => {
+    const slot = slotByPage.get(pageNum) ?? 0;
+    slotByPage.set(pageNum, slot + 1);
+    return slot;
+  };
+  const drawBadge = (
+    page: PDFPage,
+    slot: number,
+    glyph: string,
+    color: [number, number, number],
+  ): void => {
+    const { width, height } = page.getSize();
+    const size = 14;
+    const x = Math.max(0, width - size - 8);
+    const y = Math.max(0, height - size - 8 - slot * 22);
+    page.drawRectangle({
+      x, y, width: size, height: size,
+      color: rgb(color[0], color[1], color[2]),
+      opacity: 0.9,
+    });
+    page.drawText(glyph, {
+      x: x + (size - font.widthOfTextAtSize(glyph, 10)) / 2,
+      y: y + 3.5,
+      size: 10,
+      font,
+      color: rgb(1, 1, 1),
+    });
+  };
+
+  for (const [pageKey, note] of Object.entries(state.notes)) {
+    const pageNum = Number(pageKey);
+    const page = pages[pageNum - 1];
+    if (!page || !note.trim()) continue;
+    addStickyNote(pdf, page, nextSlot(pageNum),
+      `Note — page ${pageNum}`, note.trim(), [0.95, 0.8, 0.25]);
+  }
+  for (const m of state.markers) {
+    const page = pages[m.page - 1];
+    if (!page) continue;
+    const badge = MARKER_BADGE[m.kind];
+    const slot = nextSlot(m.page);
+    addStickyNote(pdf, page, slot,
+      `${MARKER_LABEL[m.kind]} — page ${m.page}`,
+      `${MARKER_LABEL[m.kind]} (page ${m.page})`, badge.color);
+    drawBadge(page, slot, badge.glyph, badge.color);
+  }
+  for (const pageNum of state.bookmarks) {
+    const page = pages[pageNum - 1];
+    if (!page) continue;
+    const slot = nextSlot(pageNum);
+    addStickyNote(pdf, page, slot,
+      `Bookmarked — page ${pageNum}`,
+      `🔖 Bookmarked (page ${pageNum})`, [0.55, 0.35, 0.85]);
+    drawBadge(page, slot, "B", [0.55, 0.35, 0.85]);
+  }
+
+  return pdf.save();
+}
+
+export async function exportAnnotatedPdf(
+  docName: string,
+  originalBytes: ArrayBuffer,
+  state: DocState,
+): Promise<void> {
+  const bytes = await buildAnnotatedPdfBytes(originalBytes, state);
   download(
     new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" }),
     `${baseName(docName)}-annotated.pdf`,

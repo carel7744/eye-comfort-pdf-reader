@@ -45,8 +45,8 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
   per-document state JSON go to SQLite via the Rust `kv_get`/`kv_set`
   commands; in a plain browser the identical shapes fall back to
   `localStorage`. Row-level commands (annotation CRUD, notes, bookmarks,
-  history) remain for a later migration. The Tauri path is wired but
-  **unverified** until the first Windows build.
+  history) remain for a later migration. The Tauri path is wired and the Windows build is CI-verified
+  (v0.4.1); exercising SQLite storage needs a real Windows run.
 - **Tabs own document state.** Each open tab holds its PDF.js document,
   page, zoom/fit-width, TOC and cached thumbnails; highlights, notes,
   bookmarks, ink strokes and markers live in the persisted per-document
@@ -68,20 +68,20 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
   highlights + ink) shown via print CSS. Whole-document, text-selectable
   printing is future work.
 
-## Verification status (v0.4)
+## Verification status (v0.5)
 
 - ✅ Frontend: `npm run build` (TypeScript + Vite 8) passes; `vite preview`
   serves HTTP 200; sample PDF parses with a resolvable outline (TOC data
-  path verified in Node). `npm test` (vitest, 30 tests) passes and runs
+  path verified in Node). `npm test` (vitest, 34 tests) passes and runs
   in CI. OCR ships as a lazy chunk (0.7 kB + 17 kB shim).
 - ⚠️ Interactive behaviour (tabs, brush, markers, print dialog) is
   implemented but not yet exercised in a real browser/Windows shell.
-- ❌ Rust core: **not compiled locally** — the dev VM has no cargo/rustc.
-  Code is written to compile in principle (Tauri v2 APIs, rusqlite bundled).
-  Since v0.3 the GitHub Actions Windows job
-  (`.github/workflows/build-windows.yml`, manual `npx tauri build` steps,
-  cargo cached) is the verification path; until its first green run, the
-  Rust compile and MSI/NSIS packaging remain **unproven**.
+- ✅ Rust core + Windows packaging: **CI-verified 2026-12-13** — the GitHub
+  Actions Windows job compiled the Tauri app and produced MSI + NSIS
+  installers; v0.4.1 shipped them as a GitHub Release (all three jobs
+  green). The dev VM still has no cargo/rustc, so local Rust builds are
+  not possible; CI is the verification path. Running the installer on a
+  real Windows machine remains untested.
 - ⚠️ v0.3 additions (custom theme, reading width, fullscreen, Markdown +
   annotated-PDF export via pdf-lib, study stats, WebAudio ambient sound,
   shortcuts overlay) are build-verified only, not exercised interactively.
@@ -97,5 +97,6 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
 6. Focus/productivity: daily stats + session history in v0.3; ambient sound added.
 7. OCR + study tools: extractive summary/concepts/flashcards and
    tesseract.js OCR done in v0.4 (first OCR use needs internet once).
-8. Testing/performance/security/release: unit tests + CI in v0.4;
-   interactive/Windows verification and release packaging remain.
+8. Testing/performance/security/release: unit tests + CI in v0.4, GitHub
+   Release packaging in v0.4.1, notes/markers/bookmarks in annotated-PDF
+   export in v0.5; interactive/real-Windows verification remains.

@@ -102,8 +102,9 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
   all chrome; `Esc` exits.
 - **Export**: notes/highlights/markers/bookmarks to a Markdown file, and an
   **annotated PDF copy** (highlights + ink drawn onto a new file via
-  pdf-lib; notes/markers are Markdown-only). The original PDF is never
-  modified.
+  pdf-lib, and since v0.5 notes/markers/bookmarks embedded as sticky-note
+  annotations with margin badges — Persian note text preserved). The
+  original PDF is never modified.
 - **Study stats** (📊): today/total study time and pages read, plus a
   recent-session history, persisted locally. Time counts while a document
   is open and visible and no break overlay is up; a page counts once per
@@ -139,16 +140,16 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
 - **Polish**: toast notifications (no more blocking alerts), busy/loading
   overlay, empty states, visible keyboard focus, `prefers-reduced-motion`
   respected, study streak + average session in stats.
-- **Unit tests**: vitest suite (30 tests) over summary/key-concept/
+- **Unit tests**: vitest suite (34 tests) over summary/key-concept/
   flashcard generation, stats aggregation, Markdown export, library
   progress and OCR scaling; runs in CI before the frontend build.
 
 ## Not implemented yet (roadmap)
 
-- Rust compile + Windows installer verification (the Tauri/SQLite storage
-  path is wired in the frontend but cannot be exercised until then).
-- Whole-document print; embedding notes/markers into the annotated PDF
-  copy (currently highlights + ink only).
+- Running the installer on a real Windows machine (Rust compile + MSI/NSIS
+  packaging are CI-verified since v0.4.1; the Tauri/SQLite storage path
+  still needs a real Windows run to exercise).
+- Whole-document print.
 - Bundled offline OCR language data (first OCR use currently needs
   internet once); generative-AI study features are not planned — the
   extractive local tools above are the honest scope.

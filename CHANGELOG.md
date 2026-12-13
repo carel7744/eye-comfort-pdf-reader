@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0 — 2026-12-13
+
+### Added
+- Annotated-PDF export now embeds per-page **notes, markers and
+  bookmarks** too (previously highlights + ink only, the rest was
+  Markdown-only). They are written as sticky-note text annotations —
+  full Unicode, so Persian notes survive intact — with a small coloured
+  margin badge (! / ? / R / B) drawn on the page. Several on one page
+  stack without overlapping; empty notes and out-of-range pages are
+  skipped.
+- 4 new unit tests (34 total) that export, reload the PDF and assert the
+  annotations and their exact text, including a Persian note.
+
+### Fixed
+- README/ARCHITECTURE roadmap no longer claims the Rust compile and
+  Windows installer are unverified — CI proved both on 2026-12-13 and
+  v0.4.1 shipped as a GitHub Release. Remaining verification is running
+  the installer on a real Windows machine.
+
 ## 0.4.1 — 2026-12-13
 
 Packaging/release only; no app behaviour change.
