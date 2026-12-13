@@ -34,11 +34,39 @@ export function mountPanels(): void {
   $("panel-close").innerHTML = icon("x", 15);
   $("panel-close").addEventListener("click", () => actions.togglePanel());
   subs.push(on("doc", () => renderPanel()));
-  subs.push(on("page", () => renderPanel(false)));
+  subs.push(on("page", syncCurrentPage));
   for (const channel of ["marks", "cards", "stats", "docs", "find", "study", "toc"] as const) {
     subs.push(on(channel, () => renderPanel()));
   }
   renderPanel();
+}
+
+let lastPanel: string | null = null;
+
+/**
+ * Page changes happen on every scroll tick. Rebuilding the whole panel for
+ * them (thousands of rows for a big table of contents) froze the UI and threw
+ * the scroll position away, so only the "current page" marker is moved.
+ */
+function syncCurrentPage(): void {
+  const doc = state.doc;
+  const body = $("panel-body");
+  const panel = state.ui.panel;
+  if (!doc) return;
+  if (panel === "pages") {
+    body.querySelectorAll<HTMLElement>(".thumb").forEach((node) => {
+      node.setAttribute("aria-current", String(Number(node.dataset.page) === doc.page));
+    });
+    body.querySelector<HTMLElement>(".thumb[aria-current='true']")?.scrollIntoView({ block: "nearest" });
+  } else if (panel === "contents") {
+    const rows = [...body.querySelectorAll<HTMLElement>(".toc-row[data-page]")];
+    let active: HTMLElement | null = null;
+    for (const row of rows) if (Number(row.dataset.page) <= doc.page) active = row;
+    rows.forEach((row) => row.setAttribute("aria-current", String(row === active)));
+    active?.scrollIntoView({ block: "nearest" });
+  } else {
+    renderPanel(false);
+  }
 }
 
 /** Re-render the panel; `force: false` keeps a half-typed note safe. */
@@ -53,7 +81,11 @@ export function renderPanel(force = true): void {
   const panel = state.ui.panel;
   title.textContent = t(TITLES[panel]);
   $("app").dataset.panel = state.ui.panelOpen ? "open" : "closed";
-  body.scrollTop = 0;
+  const keepScroll = lastPanel === panel ? body.scrollTop : 0;
+  // Statistics are fetched once when the panel opens. Fetching on every
+  // render would re-render on arrival and loop forever.
+  if (panel === "stats" && lastPanel !== "stats") void refreshStats().catch(() => {});
+  lastPanel = panel;
   body.innerHTML = "";
   switch (panel) {
     case "pages": renderThumbs(body); break;
@@ -65,6 +97,7 @@ export function renderPanel(force = true): void {
     case "library": renderLibrary(body); break;
     case "search": renderFind(body); break;
   }
+  body.scrollTop = keepScroll;
 }
 
 /* ---------------- pages ---------------- */
@@ -122,7 +155,7 @@ async function paintThumb(node: HTMLElement, page: number): Promise<void> {
   if (!doc) return;
   try {
     const pdfPage = await doc.pdf.getPage(page);
-    const viewport = pdfPage.getViewport({ scale: 0.22 });
+    const viewport = pdfPage.getViewport({ scale: 0.45 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
@@ -158,10 +191,11 @@ function renderToc(body: HTMLElement): void {
   const walk = (nodes: typeof doc.toc, depth: number): void => {
     for (const node of nodes) {
       const row = el("button", { class: "toc-row", type: "button", "data-depth": String(Math.min(4, depth)) });
+      if (node.page) row.dataset.page = String(node.page);
       row.append(el("span", { class: "toc-row__title", text: node.title }));
       if (node.page) row.append(el("span", { class: "toc-row__page", text: String(node.page) }));
       if (node.page) {
-        row.setAttribute("aria-current", String(Math.abs(node.page - doc.page) < 1));
+        row.setAttribute("aria-current", String(node.page === doc.page));
         row.addEventListener("click", () => actions.goToPage(node.page!));
       } else {
         row.disabled = true;
@@ -172,6 +206,7 @@ function renderToc(body: HTMLElement): void {
   };
   walk(doc.toc, 0);
   body.append(list);
+  syncCurrentPage();
 }
 
 /* ---------------- highlights, markers, bookmarks ---------------- */
@@ -432,7 +467,6 @@ export async function addCards(
 /* ---------------- statistics ---------------- */
 
 function renderStats(body: HTMLElement): void {
-  void refreshStats().catch(() => {});
   const stats = state.stats;
   if (!stats) {
     body.append(el("p", { class: "empty", text: t("searching") }));
