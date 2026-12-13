@@ -42,12 +42,15 @@ npm run tauri dev     # run the desktop app in development
 npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/release/bundle/
 ```
 
-> ⚠️ Status honesty: v0.1–v0.2 were developed on a Linux VM **without a Rust
+> ⚠️ Status honesty: v0.1–v0.3 were developed on a Linux VM **without a Rust
 > toolchain**, so the Rust core has **not been compiled yet** and Windows
-> packaging is **untested**. The frontend build is verified (`npm run build`).
-> The first Windows build is the verification step for `src-tauri/`.
+> packaging is **untested** locally. The frontend build is verified
+> (`npm run build`). Since v0.3, GitHub Actions
+> (`.github/workflows/build-windows.yml`) builds the Windows app on every
+> push to `main` — that CI run is the verification step for `src-tauri/`
+> and produces the MSI/NSIS installers as downloadable artifacts.
 
-## What works in v0.2 (frontend, browser-verifiable)
+## What works in v0.3 (frontend, browser-verifiable)
 
 - Open local PDFs via file picker or drag & drop (multiple at once);
   original files never modified. **Multi-tab**: tab bar with close/switch;
@@ -81,13 +84,34 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
 - Settings + per-document state persist locally. Inside Tauri they go to
   SQLite via the Rust `kv_get`/`kv_set` commands; in a plain browser the
   same JSON shapes live in localStorage (see ARCHITECTURE.md).
+- **Custom theme**: background / text / accent color pickers plus a text
+  contrast slider (choose *Custom* in the theme menu; picking a color
+  switches to it), persisted. **Reading width** control narrows the
+  fit-width page. **Distraction-free fullscreen** (⛶, `F` or `F11`) hides
+  all chrome; `Esc` exits.
+- **Export**: notes/highlights/markers/bookmarks to a Markdown file, and an
+  **annotated PDF copy** (highlights + ink drawn onto a new file via
+  pdf-lib; notes/markers are Markdown-only). The original PDF is never
+  modified.
+- **Study stats** (📊): today/total study time and pages read, plus a
+  recent-session history, persisted locally. Time counts while a document
+  is open and visible and no break overlay is up; a page counts once per
+  session.
+- **Ambient sound** (optional, off by default): brown noise or rain-like
+  noise generated locally with WebAudio — no audio files, works offline.
+- **Keyboard shortcuts** help overlay (`?` button or key): Ctrl/⌘+O open,
+  Ctrl/⌘+P print, arrows/PgUp/PgDn navigate, `+`/`−` zoom, `0` fit width,
+  `B` bookmark, `A` annotate, `F`/`F11` fullscreen, `Esc` close/exit.
+- **CI**: GitHub Actions builds the frontend on Ubuntu and the full Tauri
+  Windows app (MSI + NSIS artifacts) on `windows-latest` for every push to
+  `main` (manual steps, cargo cached).
 
 ## Not implemented yet (roadmap)
 
 - Rust compile + Windows installer verification (the Tauri/SQLite storage
   path is wired in the frontend but cannot be exercised until then).
-- Whole-document print, custom theme editor, notes/highlights export,
-  annotated-PDF export.
+- Whole-document print; embedding notes/markers into the annotated PDF
+  copy (currently highlights + ink only).
 - OCR for scanned PDFs and optional, clearly-labeled AI study tools
   (summaries, flashcards) — later phases, offline reading stays the core.
 - Persian-content sample PDF (needs font embedding/shaping; `test/sample.pdf`
@@ -98,6 +122,10 @@ npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/releas
 ```
 index.html                  app shell
 src/main.ts                 reader logic (PDF.js, search, highlights, timers)
+src/stats.ts                study time / pages / session history
+src/ambient.ts              WebAudio ambient noise (offline, generated)
+src/export.ts               Markdown + annotated-PDF export
+.github/workflows/          CI: Ubuntu frontend + Windows Tauri build
 src/i18n.ts                 EN/FA strings + RTL switching
 src/storage.ts              local persistence (settings + per-document state)
 src/style.css               themes + layout

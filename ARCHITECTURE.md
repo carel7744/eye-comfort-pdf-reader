@@ -42,30 +42,45 @@ Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
 - **Ink is page-relative.** Freehand strokes store normalized points and a
   width as a fraction of page width; the ink canvas is an overlay above the
   text layer and only captures pointer events in annotate mode.
+- **Export never touches the original.** Markdown export serializes the
+  per-document state; the annotated copy loads the retained original bytes
+  with pdf-lib, draws highlight rects and ink strokes (y-axis flipped from
+  the stored top-left page-relative coordinates) and downloads a new file.
+- **Stats are local and honest.** Study time ticks only while a document
+  is open, the window is visible and no break overlay is up; pages count
+  once per document page per app session. Stored under `ecpr:stats` via
+  the same kv abstraction.
+- **Ambient sound is generated, not shipped.** WebAudio brown/rain-like
+  noise, off by default, no network or audio assets.
 - **Print is a raster composite** of the current page (page canvas +
   highlights + ink) shown via print CSS. Whole-document, text-selectable
   printing is future work.
 
-## Verification status (v0.2)
+## Verification status (v0.3)
 
 - ✅ Frontend: `npm run build` (TypeScript + Vite) passes; `vite preview`
   serves HTTP 200; sample PDF parses with a resolvable outline (TOC data
   path verified in Node).
 - ⚠️ Interactive behaviour (tabs, brush, markers, print dialog) is
   implemented but not yet exercised in a real browser/Windows shell.
-- ❌ Rust core: **not compiled** — the v0.1 dev VM has no cargo/rustc.
-  Code is written to compile in principle (Tauri v2 APIs, rusqlite bundled),
-  but that is a claim to verify on Windows, not a result.
-- ❌ Windows MSI/NSIS packaging: untested.
+- ❌ Rust core: **not compiled locally** — the dev VM has no cargo/rustc.
+  Code is written to compile in principle (Tauri v2 APIs, rusqlite bundled).
+  Since v0.3 the GitHub Actions Windows job
+  (`.github/workflows/build-windows.yml`, manual `npx tauri build` steps,
+  cargo cached) is the verification path; until its first green run, the
+  Rust compile and MSI/NSIS packaging remain **unproven**.
+- ⚠️ v0.3 additions (custom theme, reading width, fullscreen, Markdown +
+  annotated-PDF export via pdf-lib, study stats, WebAudio ambient sound,
+  shortcuts overlay) are build-verified only, not exercised interactively.
 - ⚠️ Sample PDF is English-only; Persian content needs font embedding.
 
 ## Roadmap phases
 
 1. Research/architecture/setup — this foundation (v0.1).
 2. Reader/navigation: multi-tab, TOC, print-current-page done in v0.2; large-PDF perf and whole-document print remain.
-3. Themes/comfort: custom theme, margins/reading width, fullscreen focus.
-4. Annotation: freehand pen/highlighter/eraser and markers done in v0.2; export remains.
-5. Comfort Assistant: session stats, smarter break scheduling.
-6. Focus/productivity: daily stats, session history.
+3. Themes/comfort: custom theme, reading width, fullscreen done in v0.3.
+4. Annotation: brush/markers in v0.2; Markdown + annotated-PDF export in v0.3.
+5. Comfort Assistant: session stats in v0.3; smarter break scheduling remains.
+6. Focus/productivity: daily stats + session history in v0.3; ambient sound added.
 7. OCR + optional AI study tools.
 8. Testing/performance/security/release.

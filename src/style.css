@@ -178,3 +178,49 @@ input[type="range"] { width: 100%; padding: 0; }
   #print-area img { width: 100%; height: auto; }
   @page { margin: 10mm; }
 }
+
+/* ---- v0.3: custom theme (colors set inline from settings) ---- */
+html[data-theme="custom"] {
+  --bg: var(--custom-bg, #1b1712);
+  --text: color-mix(in srgb, var(--custom-text, #e8ddcb) calc(var(--custom-contrast, 100) * 1%), var(--custom-bg, #1b1712));
+  --accent: var(--custom-accent, #e0a458);
+  --panel: color-mix(in srgb, var(--custom-bg, #1b1712) 90%, var(--custom-text, #e8ddcb));
+  --panel2: color-mix(in srgb, var(--custom-bg, #1b1712) 82%, var(--custom-text, #e8ddcb));
+  --muted: color-mix(in srgb, var(--custom-text, #e8ddcb) 62%, var(--custom-bg, #1b1712));
+  --border: color-mix(in srgb, var(--custom-bg, #1b1712) 74%, var(--custom-text, #e8ddcb));
+  --reader: color-mix(in srgb, var(--custom-bg, #1b1712) 92%, #000);
+}
+.color-row { align-items: end; }
+.color-row label { flex: 1; margin-bottom: 0; }
+.color-row input[type="color"] { width: 100%; height: 32px; padding: 2px; cursor: pointer; }
+#settings select { width: 100%; }
+
+/* ---- v0.3: distraction-free fullscreen ---- */
+body.distraction-free #toolbar,
+body.distraction-free #tab-bar,
+body.distraction-free #sidebar,
+body.distraction-free #settings { display: none !important; }
+body.distraction-free #page-wrap { padding-top: 14px; }
+
+/* ---- v0.3: shortcuts overlay + stats ---- */
+#shortcuts-overlay {
+  position: fixed; inset: 0; z-index: 58; display: grid; place-items: center;
+  background: rgba(12,10,8,.66); padding: 24px;
+}
+#shortcuts-overlay[hidden] { display: none !important; }
+.shortcuts-card {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 14px; padding: 22px 26px; max-width: 460px; width: 100%;
+  box-shadow: 0 16px 48px rgba(0,0,0,.5);
+}
+.shortcuts-card h1 { font-size: 18px; margin: 0 0 14px; }
+.shortcuts-table { border-collapse: collapse; width: 100%; margin-bottom: 16px; }
+.shortcuts-table td { padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.shortcuts-table td:first-child { white-space: nowrap; padding-inline-end: 16px; }
+kbd {
+  background: var(--panel2); border: 1px solid var(--border); border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 6px; font-family: inherit; font-size: 12px;
+}
+#stats-panel .stat-line { display: flex; justify-content: space-between; padding: 3px 0; }
+#stats-panel ul { list-style: none; margin: 6px 0 0; padding: 0; }
+#stats-panel li { padding: 4px 0; border-top: 1px solid var(--border); line-height: 1.45; }

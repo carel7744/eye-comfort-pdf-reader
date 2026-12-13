@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0 — 2026-12-13
+
+### Added
+- GitHub Actions CI (`.github/workflows/build-windows.yml`): fast Ubuntu
+  frontend build/typecheck job, plus a `windows-latest` job (Node 20, Rust
+  stable, cargo cache, manual `npx tauri build` steps) that compiles the
+  Rust core and uploads MSI/NSIS installers as artifacts. Runs on push to
+  `main` and via workflow_dispatch. This CI is how the Rust compile and
+  Windows packaging get proven.
+- Export: highlights/notes/markers/bookmarks to a Markdown download, and
+  an annotated PDF copy (pdf-lib draws highlight rectangles + freehand ink
+  onto a new file; notes/markers stay Markdown-only). Original untouched.
+- Study stats: daily + total study time, pages read, recent session
+  history (📊 panel in settings), persisted via the kv storage. Time
+  counts only while a document is open, the window visible and no break
+  overlay is up; each document page counts once per session.
+- Custom theme: background/text/accent pickers + text-contrast slider,
+  persisted; reading-width control for fit-width; distraction-free
+  fullscreen (⛶ / `F` / `F11`, hides all chrome, `Esc` exits).
+- Optional ambient sound, off by default: brown noise or rain-like noise
+  generated locally with WebAudio (no files, offline), volume control.
+- Keyboard shortcuts help overlay (`?`), plus new shortcuts: `+`/`−` zoom,
+  `0` fit width, `B` bookmark, `A` annotate, `F`/`F11` fullscreen,
+  `Esc` close help / exit annotate mode.
+- FA/EN strings for all new UI; RTL preserved.
+
+### Verification
+- `npm run build` passes; `vite preview` serves HTTP 200; the CI workflow
+  YAML parses; sample PDF still parses with its outline.
+- Still untested: Rust compile and MSI/NSIS packaging **until the first CI
+  run on GitHub**, the Tauri/SQLite path end-to-end, and interactive
+  behaviour (fullscreen, ambient audio, export downloads, stats ticking)
+  in a real browser or the Windows shell.
+
 ## 0.2.0 — 2026-12-13
 
 ### Added

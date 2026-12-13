@@ -1,5 +1,5 @@
 /**
- * Local persistence (v0.2 storage abstraction).
+ * Local persistence (v0.3 storage abstraction).
  *
  * Inside the Tauri shell, settings and per-document state are stored in
  * SQLite through the Rust core commands `kv_get` / `kv_set`
@@ -63,6 +63,14 @@ export interface Settings {
   breakIntervalMin: number;
   breakDurationSec: number;
   focusMinutes: number;
+  // v0.3 custom theme + reading layout + ambient sound
+  customBg: string;
+  customText: string;
+  customAccent: string;
+  customContrast: number; // 40..100, text/background mix strength
+  readingWidth: number; // percent of reader width used in fit-width
+  ambient: "off" | "brown" | "rain";
+  ambientVolume: number; // 0..1
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -75,12 +83,19 @@ export const DEFAULT_SETTINGS: Settings = {
   breakIntervalMin: 20,
   breakDurationSec: 20,
   focusMinutes: 25,
+  customBg: "#1b1712",
+  customText: "#e8ddcb",
+  customAccent: "#e0a458",
+  customContrast: 100,
+  readingWidth: 100,
+  ambient: "off",
+  ambientVolume: 0.25,
 };
 
 const SETTINGS_KEY = "ecpr:settings";
 const docKey = (docId: string) => `ecpr:doc:${docId}`;
 
-async function kvGet(key: string): Promise<string | null> {
+export async function kvGet(key: string): Promise<string | null> {
   if (inTauri()) {
     try { return await invoke<string | null>("kv_get", { key }); }
     catch (err) { console.warn("kv_get failed, falling back to localStorage", err); }
@@ -88,7 +103,7 @@ async function kvGet(key: string): Promise<string | null> {
   try { return localStorage.getItem(key); } catch { return null; }
 }
 
-async function kvSet(key: string, value: string): Promise<void> {
+export async function kvSet(key: string, value: string): Promise<void> {
   if (inTauri()) {
     try { await invoke("kv_set", { key, value }); return; }
     catch (err) { console.warn("kv_set failed, falling back to localStorage", err); }

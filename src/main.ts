@@ -8,6 +8,9 @@ import {
   type Settings, type DocState, type Highlight, type Stroke,
   type MarkerKind,
 } from "./storage";
+import { StatsTracker, formatDuration } from "./stats";
+import { AmbientPlayer, type AmbientKind } from "./ambient";
+import { exportMarkdown, exportAnnotatedPdf } from "./export";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -31,6 +34,7 @@ interface Tab {
   fitWidth: boolean;
   toc: TocNode[];
   thumbNodes: HTMLElement[] | null;
+  bytes: ArrayBuffer; // original file bytes, for annotated-copy export
 }
 
 const tabs: Tab[] = [];
@@ -59,6 +63,18 @@ function applySettings(): void {
   ($("break-interval") as HTMLInputElement).value = String(settings.breakIntervalMin);
   ($("break-duration") as HTMLInputElement).value = String(settings.breakDurationSec);
   ($("focus-minutes") as HTMLSelectElement).value = String(settings.focusMinutes);
+  const root = document.documentElement.style;
+  root.setProperty("--custom-bg", settings.customBg);
+  root.setProperty("--custom-text", settings.customText);
+  root.setProperty("--custom-accent", settings.customAccent);
+  root.setProperty("--custom-contrast", String(settings.customContrast));
+  ($("custom-bg") as HTMLInputElement).value = settings.customBg;
+  ($("custom-text") as HTMLInputElement).value = settings.customText;
+  ($("custom-accent") as HTMLInputElement).value = settings.customAccent;
+  ($("custom-contrast") as HTMLInputElement).value = String(settings.customContrast);
+  ($("reading-width") as HTMLInputElement).value = String(settings.readingWidth);
+  ($("ambient-kind") as HTMLSelectElement).value = settings.ambient;
+  ($("ambient-volume") as HTMLInputElement).value = String(Math.round(settings.ambientVolume * 100));
   applyPageFilter();
   applyLang(settings.lang);
 }
@@ -78,10 +94,11 @@ async function openFile(file: File): Promise<void> {
   const existing = tabs.find((tb) => tb.docId === docId);
   if (existing) { await switchTab(existing); return; }
   let doc: pdfjs.PDFDocumentProxy;
+  let data: ArrayBuffer;
   try {
-    const data = await file.arrayBuffer();
+    data = await file.arrayBuffer();
     doc = await pdfjs.getDocument({
-      data,
+      data: data.slice(0),
       // Bundled offline (scripts/copy-pdfjs-assets.mjs) — needed for correct
       // rendering of many non-Latin, including Persian, PDFs.
       cMapUrl: "/pdfjs/cmaps/",
@@ -105,6 +122,7 @@ async function openFile(file: File): Promise<void> {
     fitWidth: true,
     toc: await loadToc(doc),
     thumbNodes: null,
+    bytes: data,
   };
   tabs.push(tab);
   await switchTab(tab);
@@ -255,7 +273,7 @@ async function renderPage(): Promise<void> {
 
   if (tab.fitWidth) {
     const base = page.getViewport({ scale: 1 });
-    const available = $("reader").clientWidth - 60;
+    const available = ($("reader").clientWidth - 60) * (settings.readingWidth / 100);
     tab.scale = Math.max(0.3, Math.min(3, available / base.width));
   }
   const viewport = page.getViewport({ scale: tab.scale });
@@ -298,6 +316,7 @@ async function renderPage(): Promise<void> {
   $("note-label").textContent = `${t().noteForPage} — ${t().page} ${tab.page}`;
   tab.state.lastPage = tab.page;
   persistDoc(tab);
+  stats.pageViewed(tab.docId, tab.page);
   document.querySelectorAll(".thumb").forEach((el, i) =>
     el.classList.toggle("current", i + 1 === tab.page));
 }
@@ -722,9 +741,11 @@ function updateBreakHint(): void {
   $("break-next").textContent = `${t().nextBreakIn} ~${mins} ${t().min}`;
 }
 
+let onBreak = false;
 function startBreak(): void {
   const overlay = $("break-overlay");
   overlay.hidden = false;
+  onBreak = true;
   let left = Math.max(5, Math.round(settings.breakDurationSec));
   $("break-countdown").textContent = String(left);
   const tick = window.setInterval(() => {
@@ -733,6 +754,7 @@ function startBreak(): void {
     if (left <= 0) {
       window.clearInterval(tick);
       overlay.hidden = true;
+      onBreak = false;
       scheduleBreak();
     }
   }, 1000);
@@ -766,6 +788,52 @@ function toggleFocus(): void {
   drawFocus();
 }
 
+/* ---------------- study stats / ambient / fullscreen (v0.3) ---------------- */
+
+const stats = new StatsTracker();
+const ambient = new AmbientPlayer();
+
+function renderStats(): void {
+  const panel = $("stats-panel");
+  const today = stats.todayStats;
+  const sessions = [...stats.stats.sessions].reverse().slice(0, 8);
+  const dateFmt = new Intl.DateTimeFormat(settings.lang === "fa" ? "fa-IR" : "en-GB",
+    { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  panel.innerHTML =
+    `<div class="stat-line"><span>${t().statsToday}</span><strong>${formatDuration(today.seconds)} · ${today.pages} ${t().statsPages}</strong></div>` +
+    `<div class="stat-line"><span>${t().statsTotal}</span><strong>${formatDuration(stats.totalSeconds)} · ${stats.totalPages} ${t().statsPages}</strong></div>` +
+    `<div style="margin-top:8px"><strong>${t().statsSessions}</strong></div>` +
+    (sessions.length
+      ? `<ul>${sessions.map((x) =>
+          `<li>${dateFmt.format(new Date(x.start))} — ${formatDuration(x.seconds)} · ${x.pages} ${t().statsPages}` +
+          (x.doc ? `<br><span>${escapeHtml(x.doc)}</span>` : "") + `</li>`).join("")}</ul>`
+      : `<p>${t().statsNone}</p>`);
+}
+
+async function setAmbient(kind: AmbientKind): Promise<void> {
+  settings.ambient = kind;
+  persistSettings();
+  await ambient.play(kind, settings.ambientVolume);
+}
+
+async function toggleFullscreen(): Promise<void> {
+  const turningOn = !document.body.classList.contains("distraction-free");
+  document.body.classList.toggle("distraction-free", turningOn);
+  try {
+    if (turningOn && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else if (!turningOn && document.fullscreenElement) {
+      await document.exitFullscreen();
+    }
+  } catch { /* fullscreen API unavailable: chrome-hiding class still applies */ }
+  if (activeTab?.fitWidth) window.setTimeout(() => void renderPage(), 60);
+}
+
+function toggleHelp(force?: boolean): void {
+  const overlay = $("shortcuts-overlay");
+  overlay.hidden = force !== undefined ? !force : !overlay.hidden;
+}
+
 /* ---------------- wiring ---------------- */
 
 function switchSideTab(name: string): void {
@@ -785,6 +853,24 @@ async function init(): Promise<void> {
   renderToc();
   refreshSidebarLists();
   initBrush();
+  stats.isStudying = () =>
+    !!activeTab && document.visibilityState === "visible" && !onBreak;
+  stats.activeDocName = () => activeTab?.name ?? "";
+  stats.onChange = renderStats;
+  void stats.init();
+  // Ambient sound was left on last time: browsers require a user gesture
+  // before audio, so start it on the first interaction.
+  if (settings.ambient !== "off") {
+    const resume = () => { void ambient.play(settings.ambient, settings.ambientVolume); };
+    window.addEventListener("pointerdown", resume, { once: true });
+    window.addEventListener("keydown", resume, { once: true });
+  }
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) {
+      document.body.classList.remove("distraction-free");
+      if (activeTab?.fitWidth) void renderPage();
+    }
+  });
 
   const fileInput = $("file-input") as HTMLInputElement;
   $("btn-open").addEventListener("click", () => fileInput.click());
@@ -848,7 +934,7 @@ async function init(): Promise<void> {
   $("btn-lang").addEventListener("click", () => {
     settings.lang = (settings.lang === "fa" ? "en" : "fa") as Lang;
     applySettings(); persistSettings();
-    renderTabBar(); renderToc(); refreshSidebarLists(); drawFocus(); updateBreakHint();
+    renderTabBar(); renderToc(); refreshSidebarLists(); drawFocus(); updateBreakHint(); renderStats();
     if (pdf()) void renderPage();
   });
   $("btn-settings").addEventListener("click", () => {
@@ -875,6 +961,53 @@ async function init(): Promise<void> {
   $("break-duration").addEventListener("change", (e) => {
     settings.breakDurationSec = Math.max(5, Number((e.target as HTMLInputElement).value) || 20);
     persistSettings();
+  });
+
+  const colorAdj = (id: string, apply: (v: string) => void) =>
+    $(id).addEventListener("input", (e) => {
+      apply((e.target as HTMLInputElement).value);
+      if (settings.theme !== "custom") settings.theme = "custom";
+      applySettings(); persistSettings();
+    });
+  colorAdj("custom-bg", (v) => (settings.customBg = v));
+  colorAdj("custom-text", (v) => (settings.customText = v));
+  colorAdj("custom-accent", (v) => (settings.customAccent = v));
+  $("custom-contrast").addEventListener("input", (e) => {
+    settings.customContrast = Number((e.target as HTMLInputElement).value);
+    if (settings.theme !== "custom") settings.theme = "custom";
+    applySettings(); persistSettings();
+  });
+  $("reading-width").addEventListener("input", (e) => {
+    settings.readingWidth = Number((e.target as HTMLInputElement).value);
+    persistSettings();
+    if (activeTab?.fitWidth) void renderPage();
+  });
+  ($("ambient-kind") as HTMLSelectElement).addEventListener("change", (e) => {
+    void setAmbient((e.target as HTMLSelectElement).value as AmbientKind);
+  });
+  $("ambient-volume").addEventListener("input", (e) => {
+    settings.ambientVolume = Number((e.target as HTMLInputElement).value) / 100;
+    persistSettings();
+    ambient.setVolume(settings.ambientVolume);
+  });
+  $("btn-export-md").addEventListener("click", () => {
+    if (activeTab) exportMarkdown(activeTab.name, activeTab.state);
+  });
+  $("btn-export-pdf").addEventListener("click", () => {
+    if (!activeTab) return;
+    void exportAnnotatedPdf(activeTab.name, activeTab.bytes, activeTab.state)
+      .catch((err) => { console.error(err); alert(t().openError); });
+  });
+  $("btn-fullscreen").addEventListener("click", () => void toggleFullscreen());
+  $("btn-stats").addEventListener("click", () => {
+    $("settings").hidden = false;
+    renderStats();
+    $("stats-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  $("btn-help").addEventListener("click", () => toggleHelp());
+  $("btn-close-help").addEventListener("click", () => toggleHelp(false));
+  $("shortcuts-overlay").addEventListener("click", (e) => {
+    if (e.target === $("shortcuts-overlay")) toggleHelp(false);
   });
 
   $("focus-toggle").addEventListener("click", toggleFocus);
@@ -916,7 +1049,20 @@ async function init(): Promise<void> {
       fileInput.click();
       return;
     }
+    if (e.key === "F11") { e.preventDefault(); void toggleFullscreen(); return; }
     if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return;
+    if (e.key === "?") { toggleHelp(); return; }
+    if (e.key === "Escape") {
+      if (!$("shortcuts-overlay").hidden) toggleHelp(false);
+      else if (annotateMode) setAnnotateMode(false);
+      return;
+    }
+    if (e.key === "+" || e.key === "=") $("btn-zoom-in").click();
+    if (e.key === "-") $("btn-zoom-out").click();
+    if (e.key === "0") $("btn-fit").click();
+    if (e.key.toLowerCase() === "b") $("btn-bookmark").click();
+    if (e.key.toLowerCase() === "a") setAnnotateMode(!annotateMode);
+    if (e.key.toLowerCase() === "f") void toggleFullscreen();
     if (e.key === "ArrowRight") goToPage(currentPage() + (settings.lang === "fa" ? -1 : 1));
     if (e.key === "ArrowLeft") goToPage(currentPage() + (settings.lang === "fa" ? 1 : -1));
     if (e.key === "PageDown") goToPage(currentPage() + 1);

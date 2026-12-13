@@ -44,7 +44,11 @@
             <option value="sepia">Sepia</option>
             <option value="warm-light">Warm Light</option>
             <option value="natural">Natural</option>
+            <option value="custom">Custom</option>
           </select>
+          <button id="btn-fullscreen" class="btn icon" data-i18n-title="fullscreen" title="Distraction-free (F)">⛶</button>
+          <button id="btn-stats" class="btn icon" data-i18n-title="stats" title="Study stats">📊</button>
+          <button id="btn-help" class="btn icon" data-i18n-title="shortcuts" title="Keyboard shortcuts (?)">?</button>
           <button id="btn-lang" class="btn">فارسی</button>
           <button id="btn-settings" class="btn icon" title="Comfort & focus settings">⚙</button>
         </div>
@@ -118,6 +122,41 @@
           <label class="check"><input id="adj-gray" type="checkbox" /> <span data-i18n="grayscale">Grayscale page</span></label>
           <p class="muted small" data-i18n="adjNote">These adjustments apply to the rendered page, not the PDF file.</p>
 
+
+          <h2 data-i18n="customTheme">Custom theme</h2>
+          <div class="row color-row">
+            <label><span data-i18n="customBg">Background</span><input id="custom-bg" type="color" /></label>
+            <label><span data-i18n="customText">Text</span><input id="custom-text" type="color" /></label>
+            <label><span data-i18n="customAccent">Accent</span><input id="custom-accent" type="color" /></label>
+          </div>
+          <label><span data-i18n="customContrast">Text contrast</span>
+            <input id="custom-contrast" type="range" min="40" max="100" value="100" /></label>
+          <label><span data-i18n="readingWidth">Reading width (%)</span>
+            <input id="reading-width" type="range" min="50" max="100" step="5" value="100" /></label>
+          <p class="muted small" data-i18n="customNote">Pick “Custom” in the theme menu to use these colors.</p>
+
+          <h2 data-i18n="ambient">Ambient sound</h2>
+          <label><select id="ambient-kind">
+            <option value="off" data-i18n="ambientOff">Off</option>
+            <option value="brown" data-i18n="ambientBrown">Brown noise</option>
+            <option value="rain" data-i18n="ambientRain">Rain-like</option>
+          </select></label>
+          <label><span data-i18n="ambientVolume">Volume</span>
+            <input id="ambient-volume" type="range" min="0" max="100" value="25" /></label>
+          <p class="muted small" data-i18n="ambientNote">Generated on this device, works offline. Off by default.</p>
+
+          <h2 data-i18n="stats">Study stats</h2>
+          <div id="stats-panel" class="muted small"></div>
+
+          <h2 data-i18n="exportMd">Export notes (.md)</h2>
+          <div class="row">
+            <button id="btn-export-md" class="btn" data-i18n="exportMd">Export notes (.md)</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button id="btn-export-pdf" class="btn" data-i18n="exportPdf">Export annotated copy (PDF)</button>
+          </div>
+          <p class="muted small" data-i18n="exportNote">Markdown includes highlights, notes, markers and bookmarks. The annotated PDF copy embeds highlights and ink only; the original file is never modified.</p>
+
           <h2 data-i18n="breaks">Break reminders (20-20-20)</h2>
           <label><span data-i18n="breakEvery">Remind every (minutes)</span>
             <input id="break-interval" type="number" min="0.05" step="0.05" value="20" /></label>
@@ -146,6 +185,25 @@
           <p data-i18n="breakBody">Look at something about 6 metres (20 feet) away. Blink slowly, breathe, roll your shoulders.</p>
           <div id="break-countdown">20</div>
           <p class="muted" data-i18n="breakWait">Reading resumes when the countdown ends.</p>
+        </div>
+      </div>
+
+      <div id="shortcuts-overlay" hidden>
+        <div class="shortcuts-card">
+          <h1 data-i18n="shortcuts">Keyboard shortcuts</h1>
+          <table class="shortcuts-table">
+            <tr><td><kbd>Ctrl/⌘ + O</kbd></td><td data-i18n="scOpen">Open PDF</td></tr>
+            <tr><td><kbd>Ctrl/⌘ + P</kbd></td><td data-i18n="scPrint">Print current page</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td data-i18n="scNav">Previous / next page</td></tr>
+            <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td data-i18n="scZoom">Zoom in / out</td></tr>
+            <tr><td><kbd>0</kbd></td><td data-i18n="scFit">Fit width</td></tr>
+            <tr><td><kbd>B</kbd></td><td data-i18n="scBookmark">Bookmark page</td></tr>
+            <tr><td><kbd>A</kbd></td><td data-i18n="scAnnotate">Toggle annotate mode</td></tr>
+            <tr><td><kbd>F</kbd> / <kbd>F11</kbd></td><td data-i18n="scFullscreen">Distraction-free fullscreen</td></tr>
+            <tr><td><kbd>?</kbd></td><td data-i18n="scHelp">This help</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td data-i18n="scEsc">Close help / exit annotate mode</td></tr>
+          </table>
+          <button id="btn-close-help" class="btn primary" data-i18n="close">Close</button>
         </div>
       </div>
       <div id="print-area" aria-hidden="true"></div>
