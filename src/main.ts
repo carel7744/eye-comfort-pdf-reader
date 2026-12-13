@@ -34,7 +34,7 @@ import { mountPalette, openPalette } from "./ui/palette";
 import { mountShortcuts, showShortcuts } from "./ui/shortcuts";
 import { setBusy, toast } from "./ui/toast";
 import { applyTheme, THEME_ORDER } from "./ui/theme";
-import { isBreaking, mountBreaks, schedule, startBreak } from "./features/breaks";
+import { breakSnapshot, isBreaking, mountBreaks, startBreak } from "./features/breaks";
 import { mountFocus, toggle as toggleFocusTimer } from "./features/focus";
 import { flush, mountSessions, saveProgress } from "./features/session";
 import { keyConcepts, summarize } from "./features/study";
@@ -114,7 +114,6 @@ async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBy
   invalidateThumbs();
   void refreshDocs();
   void refreshCards();
-  schedule();
   if (numPages > 400) toast(t("bigFile"), "info", 4200);
   // Outline last and in the background: big textbooks can have thousands of entries.
   void viewer.loadToc().then((toc) => {
@@ -338,6 +337,7 @@ function registerActions(): void {
     find: (query) => {
       if (!state.doc) return;
       void viewer.search(query).then((results) => {
+        if (!results) return; // superseded by a newer search
         state.findQuery = query;
         state.findResults = results;
         viewer.setQuery(query);
@@ -780,6 +780,13 @@ async function boot(): Promise<void> {
   });
 
   if (state.docs.length === 0) $("empty-state").hidden = false;
+
+  // Library was damaged/recovered at startup: say so, plainly, once.
+  if (state.appInfo.startupNotice) toast(state.appInfo.startupNotice, "error", 14000);
+
+  // "Open with Lumen" / `Lumen.exe book.pdf`
+  const launched = await api.launchFile().catch(() => null);
+  if (launched) void openPath(launched);
 }
 
 function renderRecentStrip(): void {
@@ -808,7 +815,7 @@ function renderRecentStrip(): void {
 
 /** Test-only inspection handle (`?e2e` in the URL). Never present in normal use. */
 if (new URLSearchParams(location.search).has("e2e")) {
-  (window as unknown as Record<string, unknown>).__lumen = { state, viewer, actions };
+  (window as unknown as Record<string, unknown>).__lumen = { state, viewer, actions, breakSnapshot, updateSettings };
 }
 
 void boot().catch((error) => {

@@ -243,6 +243,7 @@ function buildTimer(body: HTMLElement): void {
     switchRow("breaksEnabled", state.settings.breaksEnabled, (value) => updateSettings({ breaksEnabled: value })),
     numberField("breakInterval", state.settings.breakIntervalMin, 1, 180, 1, (value) => updateSettings({ breakIntervalMin: value })),
     numberField("breakLength", state.settings.breakDurationSec, 5, 600, 5, (value) => updateSettings({ breakDurationSec: value })),
+    switchRow("breakSkippable", state.settings.breakSkippable, (value) => updateSettings({ breakSkippable: value })),
     numberField("longBreak", state.settings.longBreakMin, 1, 60, 1, (value) => updateSettings({ longBreakMin: value })),
     numberField("longBreakEvery", state.settings.longBreakEvery, 2, 12, 1, (value) => updateSettings({ longBreakEvery: value })),
     numberField("focusLength", state.settings.focusMinutes, 5, 180, 5, (value) => updateSettings({ focusMinutes: value })),
