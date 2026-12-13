@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.1 — 2026-12-13
+
+Packaging/release only; no app behaviour change.
+
+### Added
+- GitHub Release automation: pushing a `v*` tag runs the frontend and
+  Windows jobs, then publishes a release with the MSI + NSIS installers
+  and a `SHA256SUMS.txt` attached — downloadable without sign-in, unlike
+  Actions artifacts (which also expire).
+- README: Download section pointing at the latest release, unsigned-
+  installer SmartScreen note, and a corrected status note (CI first
+  proved the Rust compile + MSI/NSIS packaging on 2026-12-13; the README
+  still claimed both were untested).
+
 ## 0.4.0 — 2026-12-13
 
 ### Added

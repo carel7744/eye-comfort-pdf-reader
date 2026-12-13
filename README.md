@@ -8,6 +8,14 @@ break screen, a focus timer, and a Persian (RTL) / English (LTR) interface.
 > Comfort features are reading-routine aids. Nothing here is a medical
 > treatment, and no setting is claimed to prevent eye strain or damage.
 
+## Download (Windows)
+
+Grab the latest **MSI** or **NSIS (.exe)** installer from
+[GitHub Releases](https://github.com/carel7744/eye-comfort-pdf-reader/releases/latest)
+— no sign-in needed. `SHA256SUMS.txt` on the same page lets you verify the
+download. The installers are unsigned, so Windows SmartScreen may warn on
+first run ("More info" → "Run anyway").
+
 ## Stack
 
 - **Tauri v2** shell with a **Rust core** (`src-tauri/`) — file access and
@@ -43,13 +51,15 @@ npm run tauri dev     # run the desktop app in development
 npm run tauri build   # produce MSI + NSIS installers in src-tauri/target/release/bundle/
 ```
 
-> ⚠️ Status honesty: v0.1–v0.4 were developed on a Linux VM **without a Rust
-> toolchain**, so the Rust core has **not been compiled yet** and Windows
-> packaging is **untested** locally. The frontend build is verified
-> (`npm run build`). Since v0.3, GitHub Actions
-> (`.github/workflows/build-windows.yml`) builds the Windows app on every
-> push to `main` — that CI run is the verification step for `src-tauri/`
-> and produces the MSI/NSIS installers as downloadable artifacts.
+> ⚠️ Status honesty: developed on a Linux VM **without a Rust toolchain**,
+> so nothing is compiled locally. GitHub Actions
+> (`.github/workflows/build-windows.yml`) is the verification step: every
+> push to `main` runs the frontend tests/build on Ubuntu and the full
+> Tauri build (Rust compile + MSI/NSIS packaging) on `windows-latest` —
+> first fully green on 2026-12-13. Pushing a `v*` tag additionally
+> publishes a GitHub Release with the installers and SHA-256 checksums
+> attached. Still untested: running the installed app on a real Windows
+> machine.
 
 ## What works in v0.4 (frontend, browser-verifiable)
 
