@@ -162,28 +162,73 @@ fn marker_and_bookmark_toggle() {
     assert!(marks::load(&s, &doc).unwrap().bookmarks.is_empty());
 }
 
+fn highlight(doc: &str, id: &str) -> Highlight {
+    Highlight {
+        id: id.into(),
+        doc_id: doc.into(),
+        page: 1,
+        color: "#fff".into(),
+        text: "x".into(),
+        rects: vec![rect(0.0)],
+        note: None,
+        created_at: 1,
+        updated_at: 1,
+    }
+}
+
+/// BUG-REMOVE-CASCADE: removing a book from the library used to delete every
+/// highlight/note silently. It now only hides the entry.
 #[test]
-fn deleting_document_cascades_marks() {
+fn removing_from_library_keeps_annotations_and_reopening_restores_the_entry() {
     let s = store();
     let doc = seed_doc(&s);
-    marks::save_highlight(
-        &s,
-        &Highlight {
-            id: "h1".into(),
-            doc_id: doc.clone(),
-            page: 1,
-            color: "#fff".into(),
-            text: "x".into(),
-            rects: vec![rect(0.0)],
-            note: None,
-            created_at: 1,
-            updated_at: 1,
-        },
-    )
-    .unwrap();
+    marks::save_highlight(&s, &highlight(&doc, "h1")).unwrap();
+    docs::touch(&s, &doc, 77, 5).unwrap();
     docs::remove(&s, &doc).unwrap();
+    assert!(docs::list(&s).unwrap().is_empty());
+    assert_eq!(marks::load(&s, &doc).unwrap().highlights.len(), 1);
+    // Opening the same file again brings everything back, including the page.
+    let again = docs::upsert(&s, "/books/algorithms.pdf", "algorithms.pdf", 320, 1024, 9).unwrap();
+    assert_eq!(again.id, doc);
+    assert_eq!(again.last_page, 77);
+    assert_eq!(docs::list(&s).unwrap().len(), 1);
+    assert_eq!(marks::load(&s, &doc).unwrap().highlights.len(), 1);
+}
+
+#[test]
+fn purge_is_the_only_way_to_cascade_delete() {
+    let s = store();
+    let doc = seed_doc(&s);
+    marks::save_highlight(&s, &highlight(&doc, "h1")).unwrap();
+    docs::purge(&s, &doc).unwrap();
     assert!(docs::get(&s, &doc).unwrap().is_none());
     assert!(marks::load(&s, &doc).unwrap().highlights.is_empty());
+}
+
+/// BUG-NUMPAGES0: a failed open registered the file with 0 pages and wiped the
+/// stored page count ("Page 5/0" in the library).
+#[test]
+fn registering_with_zero_pages_keeps_known_page_count() {
+    let s = store();
+    let doc = seed_doc(&s);
+    let again = docs::upsert(&s, "/books/algorithms.pdf", "algorithms.pdf", 0, 0, 50).unwrap();
+    assert_eq!(again.id, doc);
+    assert_eq!(again.num_pages, 320);
+    assert_eq!(again.size_bytes, 1024);
+}
+
+#[test]
+fn toggles_are_idempotent_pairs_and_report_errors() {
+    let s = store();
+    // Unknown document → foreign-key error surfaces instead of being swallowed.
+    assert!(marks::toggle_marker(&s, "nope", 1, "important", "m1", 1).is_err());
+    assert!(marks::toggle_bookmark(&s, "nope", 1, "", "b1", 1).is_err());
+    let doc = seed_doc(&s);
+    for _ in 0..3 {
+        assert!(marks::toggle_marker(&s, &doc, 3, "important", "m", 1).unwrap());
+        assert!(!marks::toggle_marker(&s, &doc, 3, "important", "m", 1).unwrap());
+    }
+    assert!(marks::load(&s, &doc).unwrap().markers.is_empty());
 }
 
 #[test]
@@ -361,4 +406,47 @@ fn search_finds_highlights_notes_and_cards() {
     assert!(search::search_all(&s, "   ", 50).unwrap().is_empty());
     // Wildcards in the query are treated literally, not as SQL wildcards.
     assert!(marks::search_doc(&s, &doc, "%").unwrap().is_empty());
+}
+
+#[test]
+fn search_is_persian_and_arabic_aware() {
+    let s = store();
+    let doc = seed_doc(&s);
+    let mut h = highlight(&doc, "fa1");
+    h.text = "كتاب ياد گرفتن ۱۴۰۴ و ١٢٣".into(); // Arabic kaf/yeh, Persian + Arabic-Indic digits
+    marks::save_highlight(&s, &h).unwrap();
+    let mut h2 = highlight(&doc, "en1");
+    h2.page = 2;
+    h2.text = "Café Münster".into();
+    marks::save_highlight(&s, &h2).unwrap();
+
+    for q in ["کتاب", "كتاب", "یاد", "ياد", "1404", "۱۴۰۴", "123", "کتاب یاد"] {
+        assert_eq!(marks::search_doc(&s, &doc, q).unwrap().len(), 1, "query {q:?}");
+    }
+    assert_eq!(marks::search_doc(&s, &doc, "cafe").unwrap().len(), 1);
+    assert_eq!(marks::search_doc(&s, &doc, "MUNSTER").unwrap().len(), 1);
+    assert_eq!(search::search_all(&s, "ياد", 10).unwrap().len(), 1);
+}
+
+#[test]
+fn settings_with_one_bad_field_keep_the_rest_and_keep_the_original() {
+    let s = store();
+    s.conn()
+        .execute(
+            "INSERT INTO settings(key, value) VALUES('app', '{\"theme\":\"sepia\",\"brightness\":\"very bright\",\"lang\":\"fa\",\"future\":1}')",
+            [],
+        )
+        .unwrap();
+    let loaded = s.load_settings().unwrap();
+    assert_eq!(loaded.theme, "sepia");
+    assert_eq!(loaded.lang, "fa");
+    assert_eq!(loaded.brightness, Settings::default().brightness);
+    let kept: String = s
+        .conn()
+        .query_row("SELECT value FROM settings WHERE key = 'app.unreadable'", [], |r| r.get(0))
+        .unwrap();
+    assert!(kept.contains("very bright"));
+    // Complete garbage → defaults, original still preserved.
+    s.conn().execute("UPDATE settings SET value = 'not json {{' WHERE key = 'app'", []).unwrap();
+    assert_eq!(s.load_settings().unwrap(), Settings::default());
 }
