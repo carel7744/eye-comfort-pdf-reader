@@ -21,7 +21,7 @@ import {
   state, toggleBookmark, toggleMarker, updateNote, updateSettings,
 } from "./core/store";
 import type { OpenDoc } from "./core/store";
-import type { DocumentRecord, Rect } from "./core/types";
+import type { DocMarks, DocumentRecord, Rect } from "./core/types";
 import { $, debounce } from "./core/utils";
 import { Viewer } from "./viewer/viewer";
 import type { SelectionInfo } from "./viewer/viewer";
@@ -45,7 +45,6 @@ const viewer = new Viewer($("viewport"), $("pages"), {
   onPage: (page) => {
     setPage(page);
     persistProgress();
-    if (state.ui.panel === "pages" || state.ui.panel === "contents") renderPanel();
   },
   onScaleChange: (scale, mode) => {
     state.viewerScale = scale;
@@ -77,10 +76,27 @@ const ambient = new AmbientPlayer();
 async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBytes: number): Promise<void> {
   const now = Date.now();
   const first = await api.registerDocument({ path, title, numPages: 0, sizeBytes, now });
-  const { numPages, toc } = await viewer.load(bytes, first.id, first.lastPage);
+  const { numPages } = await viewer.load(bytes, first.id, first.lastPage);
   viewer.setDocId(first.id);
-  const record = await api.registerDocument({ path, title, numPages, sizeBytes, now });
-  const marks = await api.loadMarks(record.id);
+  // Pages are on screen from here on: the welcome card must go away even if a
+  // later step stumbles.
+  $("empty-state").hidden = true;
+
+  let record = first;
+  try {
+    record = await api.registerDocument({ path, title, numPages, sizeBytes, now });
+  } catch (error) {
+    console.error("register failed", error);
+    record = { ...first, numPages };
+  }
+  let marks: DocMarks;
+  try {
+    marks = await api.loadMarks(record.id);
+  } catch (error) {
+    console.error("marks failed", error);
+    marks = { highlights: [], strokes: [], notes: [], markers: [], bookmarks: [] };
+    toast(`${t("openError")}: ${String(error)}`, "error", 6000);
+  }
   const doc: OpenDoc = {
     record,
     pdf: viewer.pdfDocument!,
@@ -88,18 +104,24 @@ async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBy
     marks,
     page: Math.min(Math.max(1, record.lastPage), numPages),
     numPages,
-    toc,
+    toc: [],
     ocr: new Map(),
   };
   setDoc(doc);
   viewer.applySettings(state.settings);
   viewer.setTool(state.ui.tool);
   invalidateThumbs();
-  $("empty-state").hidden = true;
-  await refreshDocs();
-  await refreshCards();
+  void refreshDocs();
+  void refreshCards();
   schedule();
   if (numPages > 400) toast(t("bigFile"), "info", 4200);
+  // Outline last and in the background: big textbooks can have thousands of entries.
+  void viewer.loadToc().then((toc) => {
+    if (state.doc === doc) {
+      doc.toc = toc;
+      emit("toc");
+    }
+  });
 }
 
 async function openPath(path: string): Promise<void> {
@@ -110,7 +132,7 @@ async function openPath(path: string): Promise<void> {
     await openBytes(bytes, info.path, info.title, info.sizeBytes);
   } catch (error) {
     console.error(error);
-    toast(t("openError"), "error");
+    toast(`${t("openError")}: ${error instanceof Error ? error.message : String(error)}`, "error", 7000);
   } finally {
     setBusy(false);
   }
