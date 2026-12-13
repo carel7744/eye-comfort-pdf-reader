@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{ipc::Response, State};
 
+/// Command result: errors cross IPC as plain strings the frontend can show.
+pub type Res<T> = Result<T, String>;
+
 pub struct AppState {
     pub store: Mutex<Store>,
     pub data_dir: PathBuf,
@@ -24,6 +27,20 @@ pub struct AppState {
     pub launch_file: Mutex<Option<String>>,
     /// Paths the user picked in a native *Save as* dialog. Only these may be written.
     pub save_paths: Mutex<HashSet<PathBuf>>,
+}
+
+impl AppState {
+    /// Run `f` against the locked store, converting core errors to strings.
+    pub fn with<T, E: std::fmt::Display>(
+        &self,
+        f: impl FnOnce(&Store) -> Result<T, E>,
+    ) -> Res<T> {
+        let store = self
+            .store
+            .lock()
+            .map_err(|_| "library unavailable".to_string())?;
+        f(&store).map_err(err)
+    }
 }
 
 #[derive(Serialize)]

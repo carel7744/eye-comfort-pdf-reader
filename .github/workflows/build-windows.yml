@@ -73,6 +73,8 @@ jobs:
         run: |
           npm install --no-save playwright@1.63
           npx playwright install --with-deps chromium
+      - name: Install Arabic/Persian fonts for fixtures
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-dejavu-core
       - name: Generate synthetic PDF fixtures
         run: |
           pip install pymupdf

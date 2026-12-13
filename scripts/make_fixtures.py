@@ -17,10 +17,17 @@ os.makedirs(OUT, exist_ok=True)
 FA_FONT = None
 for cand in ("/usr/share/fonts/google-noto/NotoSansArabic-Regular.ttf",
              "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             "/usr/share/fonts/dejavu/DejaVuSans.ttf",
              "C:/Windows/Fonts/tahoma.ttf", "C:/Windows/Fonts/arial.ttf"):
     if os.path.exists(cand):
         FA_FONT = cand
         break
+if FA_FONT is None:
+    # Without an Arabic/Persian-capable font the fa fixtures silently become
+    # "???" text, which fails e2e far away from the real cause. Fail here.
+    sys.exit("ERROR: no Arabic/Persian font found (looked for Noto Sans Arabic "
+             "and DejaVu Sans). Install fonts-noto-core / fonts-dejavu-core.")
 
 PARA = ("The quick brown fox jumps over the lazy dog. Reading comfort depends on "
         "contrast, spacing and regular rest. ")
