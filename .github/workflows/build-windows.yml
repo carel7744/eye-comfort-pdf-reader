@@ -128,3 +128,73 @@ jobs:
             installers/*.msi
             installers/*.exe
             installers/SHA256SUMS.txt
+
+  # Publishing used to need a human to push a v* tag, which required git
+  # credentials. Instead, every push to main publishes a release for the
+  # version in tauri.conf.json when that version has no release yet. Bump the
+  # version to cut a release; re-running without a bump does nothing.
+  publish:
+    name: Publish release for the current version
+    if: github.ref == 'refs/heads/main'
+    needs: [frontend, core, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the app version
+        id: version
+        run: |
+          VERSION=$(python3 -c "import json;print(json.load(open('src-tauri/tauri.conf.json'))['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release tag would be v$VERSION"
+
+      - name: Check whether this version is already published
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.version.outputs.tag }} is already published — nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download installers built by the Windows job
+        if: steps.check.outputs.exists == 'false'
+        uses: actions/download-artifact@v4
+        with:
+          name: lumen-windows
+          path: installers
+
+      - name: Flatten installers and generate SHA-256 checksums
+        if: steps.check.outputs.exists == 'false'
+        working-directory: installers
+        run: |
+          find . -mindepth 2 -name '*.msi' -exec mv {} . \;
+          find . -mindepth 2 -name '*.exe' -exec mv {} . \;
+          ls -la
+          sha256sum ./*.msi ./*.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish release with installers attached
+        if: steps.check.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Lumen ${{ steps.version.outputs.version }}
+          body: |
+            Automated release for Lumen ${{ steps.version.outputs.version }}.
+
+            Installers are unsigned, so Windows SmartScreen may warn on first
+            run (More info -> Run anyway). Verify the download against
+            SHA256SUMS.txt. See CHANGELOG.md for what changed.
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            installers/*.msi
+            installers/*.exe
+            installers/SHA256SUMS.txt

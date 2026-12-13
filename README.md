@@ -20,7 +20,9 @@ Everything below the UI is a real Rust crate with tests, not a JSON blob in
 
 ## Download (Windows)
 
-Installers are built by CI for every push and published on tags:
+Installers are built by CI on every push to `main`. The release job publishes
+a GitHub Release for the version in `src-tauri/tauri.conf.json` as soon as that
+version has no release yet — bump the version to cut a release:
 
 - Latest release: <https://github.com/carel7744/eye-comfort-pdf-reader/releases/latest>
 - Build artifacts: the `lumen-windows` artifact of the latest green
