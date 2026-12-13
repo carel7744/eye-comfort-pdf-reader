@@ -61,7 +61,10 @@ jobs:
       # `tauri build` runs beforeBuildCommand from tauri.conf.json, compiles
       # the Rust core and bundles the MSI + NSIS installers.
       - name: Build Tauri app (MSI + NSIS)
-        run: npx tauri build
+        shell: bash
+        run: |
+          rm -rf src-tauri/target/release/bundle
+          npx tauri build
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
