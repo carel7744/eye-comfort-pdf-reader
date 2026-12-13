@@ -1,0 +1,145 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 516 >>
+stream
+BT
+/F1 15 Tf
+56 760 Td
+22 TL
+(Eye-Comfort PDF Study Reader - sample document) Tj
+T*
+() Tj
+T*
+(Page one. Use this file to test opening, navigation, zoom,) Tj
+T*
+(fit-width, thumbnails, search, highlighting and notes.) Tj
+T*
+() Tj
+T*
+(Select this sentence with the mouse and pick a highlight color.) Tj
+T*
+(The highlight is stored page-relative and survives reopening.) Tj
+T*
+() Tj
+T*
+(Search for the word comfort to see results across pages.) Tj
+T*
+(Reading comfort is about light, contrast and regular breaks.) Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 526 >>
+stream
+BT
+/F1 15 Tf
+56 760 Td
+22 TL
+(Page two - study notes) Tj
+T*
+() Tj
+T*
+(Bookmarks: press the star in the toolbar to mark this page.) Tj
+T*
+(Notes: write a note for this page in the Notes tab.) Tj
+T*
+(Position restore: close and reopen the file; you should land) Tj
+T*
+(back on the last page you read.) Tj
+T*
+() Tj
+T*
+(Themes: try Deep Dark, Warm Dark, Sepia, Warm Light, Natural.) Tj
+T*
+(Adjust brightness, warmth, contrast and grayscale in settings.) Tj
+T*
+(Comfort reminder: the break overlay cannot be dismissed early.) Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 528 >>
+stream
+BT
+/F1 15 Tf
+56 760 Td
+22 TL
+(Page three - focus) Tj
+T*
+() Tj
+T*
+(Start the focus timer in the settings panel.) Tj
+T*
+(Set the break interval to 0.05 minutes to test the overlay fast.) Tj
+T*
+() Tj
+T*
+(Persian interface: press the language button in the toolbar;) Tj
+T*
+(the whole UI switches to Persian with right-to-left layout.) Tj
+T*
+(A Persian-content sample page is planned once font embedding) Tj
+T*
+(is available; this sample intentionally stays English-only.) Tj
+T*
+() Tj
+T*
+(End of sample. Comfort, focus, study.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Pages /Kids [6 0 R 7 0 R 8 0 R] /Count 3 >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+8 0 obj
+<< /Type /Page /Parent 5 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+9 0 obj
+<< /Type /Outlines /First 10 0 R /Last 13 0 R /Count 4 >>
+endobj
+10 0 obj
+<< /Title (1 Introduction) /Parent 9 0 R /Dest [6 0 R /XYZ 0 842 null] /Next 12 0 R /First 11 0 R /Last 11 0 R /Count 1 >>
+endobj
+11 0 obj
+<< /Title (1.1 Highlights and search) /Parent 10 0 R /Dest [6 0 R /XYZ 0 842 null] >>
+endobj
+12 0 obj
+<< /Title (2 Study notes) /Parent 9 0 R /Dest [7 0 R /XYZ 0 842 null] /Prev 10 0 R /Next 13 0 R >>
+endobj
+13 0 obj
+<< /Title (3 Focus) /Parent 9 0 R /Dest [8 0 R /XYZ 0 842 null] /Prev 12 0 R >>
+endobj
+14 0 obj
+<< /Type /Catalog /Pages 5 0 R /Outlines 9 0 R /PageMode /UseOutlines >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000646 00000 n 
+0000001223 00000 n 
+0000001802 00000 n 
+0000001871 00000 n 
+0000001997 00000 n 
+0000002123 00000 n 
+0000002249 00000 n 
+0000002322 00000 n 
+0000002461 00000 n 
+0000002563 00000 n 
+0000002678 00000 n 
+0000002774 00000 n 
+trailer
+<< /Size 15 /Root 14 0 R >>
+startxref
+2863
+%%EOF

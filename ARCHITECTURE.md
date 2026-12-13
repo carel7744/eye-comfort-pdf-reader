@@ -1,0 +1,71 @@
+# Architecture — Eye-Comfort PDF Study Reader
+
+Decision (Carel, 2026-12-13): **Windows app, preferably Rust.** Chosen stack:
+**Tauri v2 (Rust core) + TypeScript frontend + PDF.js + SQLite.**
+
+Why not a pure-Rust UI (egui/iced + pdfium)? The hard parts of this product —
+a selectable text layer, precise highlight geometry over rendered text,
+Persian RTL layout and typography, rich theming — are exactly what a webview
+does well and native Rust GUI toolkits do poorly today. Rust still owns the
+parts it is best at: file access, SQLite storage, and Windows packaging.
+Revisit only if Tauri blocks a concrete requirement, with evidence recorded.
+
+## Layers
+
+| Layer | Where | Owns |
+|---|---|---|
+| Rust core | `src-tauri/src/lib.rs` | File reads, SQLite (`reader.db` in the app-data dir): `kv`, `annotations`, `notes`, `bookmarks`, `history` tables; Tauri commands mirroring the frontend data shape |
+| Frontend | `src/` (TypeScript, Vite) | UI, PDF.js rendering + text layer, search, highlight geometry, themes/filters, break + focus timers, FA/EN i18n |
+| Shell config | `src-tauri/tauri.conf.json`, `capabilities/` | Window, MSI/NSIS bundle targets, minimal permissions (`core:default`, `dialog:allow-open`) |
+
+## Key design rules
+
+- **Original PDF is never modified.** Highlights are page-relative rects
+  (0..1 coordinates) rendered as an overlay; notes/bookmarks/position live in
+  app storage keyed by document identity (name + size + mtime in v0.1).
+- **Comfort adjustments are rendering effects.** Brightness/warmth/contrast/
+  grayscale are CSS filters on the rendered canvas; themes color the UI
+  chrome. Docs and UI say so explicitly. No medical claims anywhere.
+- **Offline-first.** Reading, annotation, themes, breaks and focus need no
+  network. OCR/AI study features are later, optional, and clearly labeled.
+- **Storage abstraction (v0.2).** `src/storage.ts` detects the Tauri shell
+  (`isTauri()` from `@tauri-apps/api/core`): inside Tauri, settings and
+  per-document state JSON go to SQLite via the Rust `kv_get`/`kv_set`
+  commands; in a plain browser the identical shapes fall back to
+  `localStorage`. Row-level commands (annotation CRUD, notes, bookmarks,
+  history) remain for a later migration. The Tauri path is wired but
+  **unverified** until the first Windows build.
+- **Tabs own document state.** Each open tab holds its PDF.js document,
+  page, zoom/fit-width, TOC and cached thumbnails; highlights, notes,
+  bookmarks, ink strokes and markers live in the persisted per-document
+  state, so tabs never leak annotations into each other.
+- **Ink is page-relative.** Freehand strokes store normalized points and a
+  width as a fraction of page width; the ink canvas is an overlay above the
+  text layer and only captures pointer events in annotate mode.
+- **Print is a raster composite** of the current page (page canvas +
+  highlights + ink) shown via print CSS. Whole-document, text-selectable
+  printing is future work.
+
+## Verification status (v0.2)
+
+- ✅ Frontend: `npm run build` (TypeScript + Vite) passes; `vite preview`
+  serves HTTP 200; sample PDF parses with a resolvable outline (TOC data
+  path verified in Node).
+- ⚠️ Interactive behaviour (tabs, brush, markers, print dialog) is
+  implemented but not yet exercised in a real browser/Windows shell.
+- ❌ Rust core: **not compiled** — the v0.1 dev VM has no cargo/rustc.
+  Code is written to compile in principle (Tauri v2 APIs, rusqlite bundled),
+  but that is a claim to verify on Windows, not a result.
+- ❌ Windows MSI/NSIS packaging: untested.
+- ⚠️ Sample PDF is English-only; Persian content needs font embedding.
+
+## Roadmap phases
+
+1. Research/architecture/setup — this foundation (v0.1).
+2. Reader/navigation: multi-tab, TOC, print-current-page done in v0.2; large-PDF perf and whole-document print remain.
+3. Themes/comfort: custom theme, margins/reading width, fullscreen focus.
+4. Annotation: freehand pen/highlighter/eraser and markers done in v0.2; export remains.
+5. Comfort Assistant: session stats, smarter break scheduling.
+6. Focus/productivity: daily stats, session history.
+7. OCR + optional AI study tools.
+8. Testing/performance/security/release.

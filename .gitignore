@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+.DS_Store
+# Never commit personal documents or secrets
+*.pdf
+!test/sample.pdf
+.env*
+public/pdfjs/
