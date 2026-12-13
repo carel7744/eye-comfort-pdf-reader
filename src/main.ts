@@ -16,7 +16,8 @@ import { actions, setActions } from "./core/actions";
 import { setLang, t } from "./core/i18n";
 import type { Lang } from "./core/i18n";
 import {
-  addHighlight, addNote, addStroke, clearPageInk, emit, initStore, on, refreshCards,
+  addHighlight, addNote, addStroke, clearPageInk, emit, flushSettings, flushWrites, initStore, on, refreshCards,
+  setPersistErrorHandler,
   refreshDocs, removeHighlight, removeNote, removeStroke, setDoc, setPage, setUi, setTool,
   state, toggleBookmark, toggleMarker, updateNote, updateSettings,
 } from "./core/store";
@@ -359,7 +360,9 @@ function registerActions(): void {
     highlightSelection: (color) => {
       const selection = state.selection;
       if (!selection) return toast(t("noSelection"), "error");
-      addHighlight({ color, text: selection.text.slice(0, 800), rects: selection.rects });
+      for (const part of selection.parts) {
+        addHighlight({ page: part.page, color, text: part.text.slice(0, 800), rects: part.rects });
+      }
       clearSelection();
       viewer.refreshMarks();
       renderPanel();
@@ -730,6 +733,17 @@ async function boot(): Promise<void> {
   syncDrawerInset();
   mountDropZone();
 
+  setPersistErrorHandler(() => toast(t("saveFailed"), "error", 7000));
+  const flushAll = (): void => {
+    flushSettings();
+    void flushWrites();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushAll();
+  });
+  window.addEventListener("pagehide", flushAll);
+  window.addEventListener("beforeunload", flushAll);
+
   $("empty-open").addEventListener("click", () => actions.openPdf());
   $("empty-library").addEventListener("click", () => actions.setPanel("library"));
   $("empty-mark").innerHTML = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`;
@@ -790,6 +804,11 @@ function renderRecentStrip(): void {
     row.addEventListener("click", () => void actions.openRecord(record));
     strip.append(row);
   }
+}
+
+/** Test-only inspection handle (`?e2e` in the URL). Never present in normal use. */
+if (new URLSearchParams(location.search).has("e2e")) {
+  (window as unknown as Record<string, unknown>).__lumen = { state, viewer, actions };
 }
 
 void boot().catch((error) => {
