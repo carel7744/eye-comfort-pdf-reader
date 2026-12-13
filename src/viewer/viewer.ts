@@ -7,6 +7,8 @@
  * stored page-relative (0..1), so they survive any zoom level.
  */
 
+import { planSearch, searchText } from "../core/textfold";
+import type { SearchPlan } from "../core/textfold";
 import * as pdfjs from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
@@ -95,8 +97,9 @@ export class Viewer {
   private liveStroke: Stroke | null = null;
   private livePoints: { x: number; y: number }[] = [];
   private drawing = false;
-  private query = "";
+  private plan: SearchPlan = { needles: [], compact: false };
   private textCache = new Map<number, string>();
+  private searchGen = 0;
   private readingWidth = 100;
   /** Incremented on every load/destroy; async work compares it to detect staleness. */
   private loadGen = 0;
@@ -207,6 +210,7 @@ export class Viewer {
     const gen = ++this.loadGen;
     this.docId = docId;
     this.textCache.clear();
+    this.searchGen += 1;
     this.pagesEl.innerHTML = "";
     this.slots = [];
     const doc = await pdfjs.getDocument({
@@ -538,7 +542,7 @@ export class Viewer {
       await layer.render();
       if (stale()) return;
       slot.textRendered = true;
-      if (this.query) this.markMatches(slot);
+      if (this.plan.needles.length) this.markMatches(slot);
     } catch (error) {
       if ((error as { name?: string })?.name !== "AbortException") console.warn("text layer failed", error);
     } finally {
@@ -911,25 +915,24 @@ export class Viewer {
     return text;
   }
 
-  async search(query: string): Promise<{ page: number; snippet: string; count: number }[]> {
-    const needle = query.trim().toLowerCase();
-    if (!this.pdf || needle.length < 2) return [];
+  /**
+   * Search every page. A newer call supersedes an older one (resolves `null`),
+   * so quick typing never leaves stale results on screen.
+   */
+  async search(query: string): Promise<{ page: number; snippet: string; count: number }[] | null> {
+    const plan = planSearch(query);
+    const token = ++this.searchGen;
+    if (!this.pdf || !plan.needles.some((n) => n.length >= 2)) return [];
     const results: { page: number; snippet: string; count: number }[] = [];
     for (let page = 1; page <= this.slots.length; page += 1) {
-      const text = await this.pageText(page);
-      const haystack = text.toLowerCase();
-      let index = haystack.indexOf(needle);
-      if (index === -1) continue;
-      let count = 0;
-      while (index !== -1) {
-        count += 1;
-        index = haystack.indexOf(needle, index + needle.length);
-      }
-      const first = haystack.indexOf(needle);
+      const raw = await this.pageText(page);
+      if (token !== this.searchGen) return null;
+      const hits = searchText(raw, plan);
+      if (!hits.length) continue;
       results.push({
         page,
-        count,
-        snippet: text.slice(Math.max(0, first - 48), first + needle.length + 72),
+        count: hits.length,
+        snippet: raw.slice(Math.max(0, hits[0].start - 48), hits[0].end + 72),
       });
       if (results.length >= 300) break;
     }
@@ -938,33 +941,60 @@ export class Viewer {
 
   /** Highlight every match of the current query inside rendered text layers. */
   setQuery(query: string): void {
-    this.query = query.trim();
+    this.plan = planSearch(query);
     for (const slot of this.slots) if (slot.textRendered) this.markMatches(slot);
   }
 
+  /**
+   * Mark matches in one page's text layer. Matching runs on the whole page text
+   * (spans joined by spaces), so a phrase or a word split over several PDF text
+   * items is still found; each hit is then mapped back onto the spans it covers.
+   */
   private markMatches(slot: Slot): void {
     if (!slot.text) return;
-    const needle = this.query.toLowerCase();
-    const spans = slot.text.querySelectorAll("span");
-    spans.forEach((span) => {
+    const spans = [...slot.text.querySelectorAll<HTMLElement>("span")];
+    const originals = spans.map((span) => {
       const original = span.dataset.original ?? span.textContent ?? "";
       span.dataset.original = original;
-      if (!needle || needle.length < 2 || !original.toLowerCase().includes(needle)) {
-        if (span.innerHTML !== original) span.textContent = original;
+      return original;
+    });
+    const starts: number[] = [];
+    let offset = 0;
+    for (const original of originals) {
+      starts.push(offset);
+      offset += original.length + 1;
+    }
+    const hits = searchText(originals.join(" "), this.plan);
+    const perSpan = new Map<number, { start: number; end: number }[]>();
+    let first = 0;
+    for (const hit of hits) {
+      while (first < spans.length - 1 && starts[first + 1] <= hit.start) first += 1;
+      for (let i = first; i < spans.length && starts[i] < hit.end; i += 1) {
+        const from = Math.max(hit.start, starts[i]) - starts[i];
+        const to = Math.min(hit.end, starts[i] + originals[i].length) - starts[i];
+        if (to > from) {
+          const list = perSpan.get(i) ?? [];
+          list.push({ start: from, end: to });
+          perSpan.set(i, list);
+        }
+      }
+    }
+    spans.forEach((span, i) => {
+      const ranges = perSpan.get(i);
+      if (!ranges) {
+        if (span.childElementCount) span.textContent = originals[i];
         return;
       }
-      const lower = original.toLowerCase();
+      const original = originals[i];
       const parts: (Node | string)[] = [];
       let cursor = 0;
-      let index = lower.indexOf(needle);
-      while (index !== -1) {
-        parts.push(original.slice(cursor, index));
+      for (const range of ranges) {
+        parts.push(original.slice(cursor, range.start));
         const mark = document.createElement("mark");
         mark.className = "find";
-        mark.textContent = original.slice(index, index + needle.length);
+        mark.textContent = original.slice(range.start, range.end);
         parts.push(mark);
-        cursor = index + needle.length;
-        index = lower.indexOf(needle, cursor);
+        cursor = range.end;
       }
       parts.push(original.slice(cursor));
       span.replaceChildren(...parts);
