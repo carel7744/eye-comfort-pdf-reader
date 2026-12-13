@@ -21,6 +21,7 @@ export async function launch(opts = {}) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  if (opts.beforeGoto) await opts.beforeGoto(page);
   await page.goto(URL_BASE, { waitUntil: "networkidle" });
   return { browser, context, page, errors };
 }

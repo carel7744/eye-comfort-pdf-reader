@@ -67,6 +67,33 @@ def fa_rtl():
         page.insert_text((60, 60), f"fa-{n + 1}", fontsize=10)
     save(d, "fa-rtl.pdf")
 
+
+FA_HTML = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<style>body{font-family:"Noto Sans Arabic","Tahoma","Segoe UI",sans-serif;font-size:16px;line-height:2}</style><body>
+<h1>سند آزمایشی فارسی</h1>
+<p>این یک سند آزمایشی فارسی است. مطالعهٔ راحت نیازمند کنتراست مناسب و استراحت منظم است.</p>
+<p>اعداد فارسی: ۱۲۳۴۵۶۷۸۹۰ و سال ۱۴۰۴. کتاب و یاد گرفتن، می‌خواهم.</p>
+<p>Mixed متن English and فارسی together.</p>
+<script>for(let i=0;i<60;i++){const p=document.createElement('p');p.textContent='ردیف '+(i+1)+' — مطالعه کتاب و یادگیری مداوم بهتر از مرور شبانه است.';document.body.appendChild(p)}</script>
+"""
+
+def fa_chromium():
+    """Persian PDF printed by a real browser engine: shaped glyphs, ToUnicode map,
+    spaces inside words — the messy text layer real Persian PDFs have."""
+    import shutil, subprocess, tempfile
+    exe = os.environ.get("CHROMIUM_PATH") or next((shutil.which(n) for n in ("chromium", "chromium-browser", "google-chrome", "chrome", "msedge") if shutil.which(n)), None)
+    if not exe:
+        print("fa-chromium.pdf: skipped (no Chromium/Chrome/Edge found)")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        html = os.path.join(tmp, "fa.html")
+        open(html, "w", encoding="utf8").write(FA_HTML)
+        out = os.path.join(OUT, "fa-chromium.pdf")
+        subprocess.run([exe, "--headless", "--no-sandbox", "--disable-gpu", "--no-pdf-header-footer",
+                        f"--print-to-pdf={out}", "file://" + html.replace("\\", "/")],
+                       check=False, capture_output=True, timeout=60)
+        print("fa-chromium.pdf:", "ok" if os.path.exists(out) else "FAILED")
+
 def large_textbook(pages=400):
     d = fitz.open()
     for i in range(pages):
@@ -138,5 +165,5 @@ def damaged():
     print("damaged fixtures written")
 
 if __name__ == "__main__":
-    en_small(); fa_rtl(); large_textbook(); many_pages(); toc_heavy()
+    en_small(); fa_rtl(); fa_chromium(); large_textbook(); many_pages(); toc_heavy()
     scanned(); rotated(); mixed_sizes(); images(); damaged()
