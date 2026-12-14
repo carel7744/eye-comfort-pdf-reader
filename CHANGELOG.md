@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1 — 2026-12-14
+
+### Fixed
+- **Sharp text at Windows display scaling**: page canvases are now sized
+  `round(css × deviceRatio)` and displayed at exactly that size, so one
+  canvas pixel maps to one screen pixel at 100%, 125%, 150%, 200% and 300%
+  scaling instead of being downsampled from a fixed 2× render that softened
+  letter edges. The pixel cap for very large pages is preserved.
+- **Undo/redo for annotations**: command history with Ctrl+Z,
+  Ctrl+Shift+Z and Ctrl+Y (any keyboard layout, including Persian) plus
+  toolbar buttons. Covers ink strokes, eraser passes (one pass over several
+  strokes = one undo step), highlight creation/recolour/deletion, note
+  creation/deletion, and clearing a page's annotations. Inside text fields
+  Ctrl+Z is left to the browser.
+
 ## 1.1.0 — 2026-12-14
 
 Stabilisation release: the 1.0 line hardened end to end, with publishing now
