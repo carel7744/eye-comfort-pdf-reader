@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.0 — 2026-12-14
+
+### Added
+- **Multi-tab documents.** Opening several files now keeps them all open in
+  tabs instead of silently keeping only the last one. Each tab remembers its
+  own page and zoom; re-opening an already-open file activates its tab.
+  Ctrl+W closes the active tab, Ctrl+Tab / Ctrl+Shift+Tab cycles tabs.
+- **Anki export button** in the Flashcards panel, saving the cards as an
+  Anki-importable TSV file.
+
+### Fixed
+- **Long-break cadence.** With "long break every 3", the long break actually
+  fired on the fourth break; it now fires on every third. Settings saved by
+  older versions with the previous default (every 4) are migrated once to
+  the new default; a deliberately chosen value is kept.
+
 ## 1.2.0 — 2026-12-14
 
 ### Fixed
