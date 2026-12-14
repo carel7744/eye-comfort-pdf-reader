@@ -16,7 +16,7 @@ import { actions, setActions } from "./core/actions";
 import { setLang, t } from "./core/i18n";
 import type { Lang } from "./core/i18n";
 import {
-  addHighlight, addNote, addStroke, clearPageInk, emit, flushSettings, flushWrites, initStore, on, refreshCards,
+  addHighlight, addNote, addStroke, addTab, clearPageInk, emit, flushSettings, flushWrites, initStore, on, refreshCards, removeTab, tabById,
   setPersistErrorHandler,
   refreshDocs, removeHighlight, removeNote, removeStroke, removeStrokes, restoreHighlight, restoreNote,
   restoreStrokes, setDoc, setHighlightColor, setPage, setUi, setTool,
@@ -132,6 +132,13 @@ const ambient = new AmbientPlayer();
 async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBytes: number): Promise<void> {
   const now = Date.now();
   const first = await api.registerDocument({ path, title, numPages: 0, sizeBytes, now });
+  // Already open in a tab: bring that tab forward instead of reloading it.
+  const existing = tabById(first.id);
+  if (existing) {
+    await activateDoc(existing);
+    return;
+  }
+  snapshotActiveTab();
   const { numPages } = await viewer.load(bytes, first.id, first.lastPage);
   viewer.setDocId(first.id);
   // Pages are on screen from here on: the welcome card must go away even if a
@@ -162,7 +169,10 @@ async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBy
     numPages,
     toc: [],
     ocr: new Map(),
+    zoomMode: state.ui.zoomMode,
+    zoomScale: state.viewerScale,
   };
+  addTab(doc);
   setDoc(doc);
   viewer.applySettings(state.settings);
   viewer.setTool(state.ui.tool);
@@ -194,7 +204,11 @@ async function openPath(path: string): Promise<void> {
 }
 
 async function openRecord(record: DocumentRecord): Promise<void> {
-  if (state.doc?.record.id === record.id) return;
+  const open = tabById(record.id);
+  if (open) {
+    await activateDoc(open);
+    return;
+  }
   if (!inTauri()) {
     toast(t("reopenHint"), "error", 4000);
     return;
@@ -207,13 +221,74 @@ async function openRecord(record: DocumentRecord): Promise<void> {
   await openPath(path);
 }
 
-function closeDoc(): void {
+/** Remember the active tab's zoom so switching back restores it. */
+function snapshotActiveTab(): void {
+  const doc = state.doc;
+  if (!doc) return;
+  doc.zoomMode = state.ui.zoomMode;
+  doc.zoomScale = state.viewerScale;
+}
+
+/** Bring an already-open tab to the front, restoring page and zoom. */
+async function activateDoc(doc: OpenDoc): Promise<void> {
+  if (state.doc?.record.id === doc.record.id) return;
+  snapshotActiveTab();
   flush();
+  let numPages: number;
+  try {
+    ({ numPages } = await viewer.load(doc.bytes, doc.record.id, doc.page));
+  } catch (error) {
+    // A faster tab switch superseded this load; the newer one wins.
+    if (String(error).includes("superseded")) return;
+    throw error;
+  }
+  doc.numPages = numPages;
+  doc.pdf = viewer.pdfDocument!;
+  viewer.setDocId(doc.record.id);
+  $("empty-state").hidden = true;
+  setDoc(doc);
+  viewer.applySettings(state.settings);
+  viewer.setTool(state.ui.tool);
+  viewer.setZoomMode(doc.zoomMode, doc.zoomScale);
+  state.viewerScale = viewer.scaleValue;
+  state.ui.zoomMode = doc.zoomMode;
+  invalidateThumbs();
+  if (!doc.toc.length) {
+    void viewer.loadToc().then((toc) => {
+      if (state.doc === doc) {
+        doc.toc = toc;
+        emit("toc");
+      }
+    });
+  }
+}
+
+async function closeTab(id: string): Promise<void> {
+  const wasActive = state.doc?.record.id === id;
+  if (wasActive) {
+    flush();
+    saveProgress(state.doc!.page);
+  }
+  const next = removeTab(id);
+  if (!wasActive) {
+    emit("doc"); // refresh the tab strip
+    return;
+  }
+  if (next) {
+    // state.doc still points at the closed tab; clear it so activateDoc runs.
+    state.doc = null;
+    await activateDoc(next);
+    return;
+  }
   setDoc(null);
   void viewer.destroy();
   invalidateThumbs();
   $("empty-state").hidden = false;
   document.title = t("appName");
+}
+
+function closeDoc(): void {
+  if (state.doc) void closeTab(state.doc.record.id);
 }
 
 function filePicker(): HTMLInputElement {
@@ -329,6 +404,8 @@ function registerActions(): void {
     openPath,
     openRecord,
     closeDoc,
+    activateTab: async (id) => { const tab = tabById(id); if (tab) await activateDoc(tab); },
+    closeTab,
     goToPage: (page) => {
       if (!state.doc) return;
       viewer.goToPage(page);
@@ -547,12 +624,16 @@ function registerActions(): void {
       void api.setFavorite(docId, favorite).then(() => refreshDocs());
     },
     removeDoc: (docId) => {
-      if (state.doc?.record.id === docId) closeDoc();
-      void api.removeDocument(docId).then(() => refreshDocs());
+      void (async () => {
+        if (tabById(docId)) await closeTab(docId);
+        await api.removeDocument(docId);
+        await refreshDocs();
+      })();
     },
     openHit: (docId, page) => {
-      if (state.doc?.record.id === docId) {
-        actions.goToPage(page);
+      const open = tabById(docId);
+      if (open) {
+        void activateDoc(open).then(() => actions.goToPage(page));
         return;
       }
       const record = state.docs.find((item) => item.id === docId);
@@ -673,6 +754,19 @@ function mountKeyboard(): void {
       || target.tagName === "SELECT" || target.isContentEditable);
     const mod = event.ctrlKey || event.metaKey;
 
+    if (mod && event.code === "KeyW" && state.doc) {
+      event.preventDefault();
+      actions.closeDoc();
+      return;
+    }
+    if (mod && event.key === "Tab" && state.tabs.length > 1) {
+      event.preventDefault();
+      const index = state.tabs.findIndex((tab) => tab.record.id === state.doc?.record.id);
+      const step = event.shiftKey ? -1 : 1;
+      const next = state.tabs[(index + step + state.tabs.length) % state.tabs.length];
+      void actions.activateTab(next.record.id);
+      return;
+    }
     if (mod && event.key.toLowerCase() === "o") {
       event.preventDefault();
       actions.openPdf();

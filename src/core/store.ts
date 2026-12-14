@@ -25,6 +25,9 @@ export interface OpenDoc {
   numPages: number;
   toc: TocNode[];
   ocr: Map<number, string>;
+  /** Per-tab zoom, restored when the tab becomes active again. */
+  zoomMode: "width" | "page" | "custom";
+  zoomScale: number;
 }
 
 export interface SelectionState {
@@ -75,6 +78,8 @@ export const state = {
   settings: { ...DEFAULT_SETTINGS } as Settings,
   docs: [] as DocumentRecord[],
   doc: null as OpenDoc | null,
+  /** Every open document, in tab order. `doc` is the active one. */
+  tabs: [] as OpenDoc[],
   cards: [] as Flashcard[],
   stats: null as StatsSummary | null,
   appInfo: { version: "", dataDir: "", database: "", backups: "", startupNotice: null } as AppInfo,
@@ -212,6 +217,32 @@ export async function refreshStats(): Promise<void> {
 export function setDoc(doc: OpenDoc | null): void {
   state.doc = doc;
   emit("doc", "marks", "page", "toc");
+}
+
+/* ---------------- tabs ---------------- */
+
+export function tabById(id: string): OpenDoc | null {
+  return state.tabs.find((tab) => tab.record.id === id) ?? null;
+}
+
+/** Add a document as a tab (replacing a stale tab for the same file). */
+export function addTab(doc: OpenDoc): void {
+  const index = state.tabs.findIndex((tab) => tab.record.id === doc.record.id);
+  if (index >= 0) state.tabs[index] = doc;
+  else state.tabs = [...state.tabs, doc];
+}
+
+/**
+ * Remove a tab. Returns the tab that should become active when the removed
+ * one was active (the neighbour that slides into its place), else null.
+ */
+export function removeTab(id: string): OpenDoc | null {
+  const index = state.tabs.findIndex((tab) => tab.record.id === id);
+  if (index < 0) return null;
+  const wasActive = state.doc?.record.id === id;
+  state.tabs = state.tabs.filter((tab) => tab.record.id !== id);
+  if (!wasActive) return null;
+  return state.tabs[Math.min(index, state.tabs.length - 1)] ?? null;
 }
 
 export function setUi(patch: Partial<UiState>): void {

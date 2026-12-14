@@ -188,6 +188,51 @@
   gap: 2px;
 }
 
+/* ---------- document tabs ---------- */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px var(--sp-3) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: none;
+  background: color-mix(in oklab, var(--app) 88%, transparent);
+  border-bottom: 1px solid var(--line);
+}
+.tabs[hidden] { display: none; }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 220px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: var(--hover);
+  color: var(--text-dim);
+}
+[dir="rtl"] .tab { padding: 4px 10px 4px 4px; }
+.tab[data-active="true"] { background: var(--desk); color: var(--text); font-weight: 600; }
+.tab__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: inherit;
+  text-align: start;
+}
+.tab__close {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 4px;
+  color: var(--text-faint);
+}
+.tab__close:hover { background: var(--hover); color: var(--text); }
+
 /* ---------- generic controls ---------- */
 
 .btn {

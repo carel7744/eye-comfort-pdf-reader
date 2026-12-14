@@ -155,6 +155,35 @@ export function syncTopbar(): void {
   if (chip) chip.title = `${t("focusMode")} · ${t("theme")}: ${t(themeName(state.settings.theme))}`;
 }
 
+/* ---------------- document tabs ---------------- */
+
+export function renderTabs(): void {
+  const strip = document.getElementById("doc-tabs");
+  if (!strip) return;
+  strip.setAttribute("aria-label", t("openTabs"));
+  strip.hidden = state.tabs.length < 2;
+  strip.innerHTML = "";
+  for (const tab of state.tabs) {
+    const active = state.doc?.record.id === tab.record.id;
+    const node = el("div", { class: "tab", role: "tab", "aria-selected": String(active) });
+    node.dataset.active = String(active);
+    node.dataset.docId = tab.record.id;
+    const label = el("button", {
+      class: "tab__label", type: "button", title: tab.record.title, text: tab.record.title,
+    });
+    label.addEventListener("click", () => void actions.activateTab(tab.record.id));
+    const close = el("button", {
+      class: "tab__close", type: "button",
+      title: `${t("closeTab")}: ${tab.record.title}`,
+      "aria-label": `${t("closeTab")}: ${tab.record.title}`,
+    });
+    close.innerHTML = icon("x", 12);
+    close.addEventListener("click", () => void actions.closeTab(tab.record.id));
+    node.append(label, close);
+    strip.append(node);
+  }
+}
+
 export function setFindCount(count: number, total: number): void {
   const node = $("find-count");
   if (!node) return;
@@ -325,10 +354,12 @@ export function mountShell(): void {
   mountRail();
   mountTopbar();
   mountDock();
+  renderTabs();
   subs.push(on("doc", () => {
     syncRail();
     syncTopbar();
     syncDock();
+    renderTabs();
   }));
   subs.push(on("page", () => {
     syncDock();

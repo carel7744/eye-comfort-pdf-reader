@@ -14,6 +14,8 @@ export interface AppActions {
   openPath(path: string): Promise<void>;
   openRecord(record: DocumentRecord): Promise<void>;
   closeDoc(): void;
+  activateTab(id: string): Promise<void>;
+  closeTab(id: string): Promise<void>;
   goToPage(page: number): void;
   goToRect(page: number, rect: Rect): void;
   zoomBy(factor: number): void;
@@ -67,6 +69,8 @@ export const actions: AppActions = {
   openPath: noopAsync,
   openRecord: noopAsync,
   closeDoc: noop,
+  activateTab: noopAsync,
+  closeTab: noopAsync,
   goToPage: noop,
   goToRect: noop,
   zoomBy: noop,
