@@ -59,6 +59,12 @@ export interface AppActions {
   clearInk(): void;
   undo(): void;
   redo(): void;
+  /** Apply a reading profile by id. */
+  setProfile(id: string): void;
+  /** Save the current settings as a named custom profile. */
+  saveProfile(name: string): void;
+  /** Restore the comfort defaults, keeping language, profiles and the log. */
+  restoreDefaults(): void;
 }
 
 const noop = (): void => {};
@@ -114,6 +120,9 @@ export const actions: AppActions = {
   clearInk: noop,
   undo: noop,
   redo: noop,
+  setProfile: noop,
+  saveProfile: noop,
+  restoreDefaults: noop,
 };
 
 export function setActions(impl: Partial<AppActions>): void {

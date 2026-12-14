@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.0 — 2026-12-14
+
+### Added
+- **Eye Comfort Engine.** Reading time is now measured honestly: a pure
+  `ComfortEngine` counts active reading only while a document is open, the
+  window is visible and focused, no break is running and there was real input
+  in the last minute; input silence becomes idle time and a longer silence
+  becomes an interruption. Sleep/hibernate gaps are never credited. Today's
+  counters (reading time, completed and skipped breaks, interruptions, longest
+  stretch) are persisted and shown in the stats panel. See
+  `docs/EYE_COMFORT_ENGINE.md`.
+- **Scheduler upgrades:** pause/resume of break reminders, a pre-break warning,
+  and automatic deferral of a break that would land in the middle of an
+  annotation. An optional soft two-note chime, never a flashing alert.
+- **Reading profiles:** five built-ins (standard, deep focus, eye comfort, long
+  study, night) plus profiles saved from the current settings. A profile is a
+  sanitised patch of settings only — the document, page position, annotations
+  and history are never touched. Settings also gained "restore defaults".
+
 ## 1.3.0 — 2026-12-14
 
 ### Added

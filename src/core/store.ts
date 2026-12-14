@@ -4,6 +4,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { api } from "./bridge";
 import type { AppInfo } from "./bridge";
 import { DEFAULT_SETTINGS } from "./types";
+import type { ComfortLog } from "./comfort";
 import type {
   Bookmark, DocMarks, DocumentRecord, Flashcard, Highlight, Marker, MarkerKind, Note,
   Settings, StatsSummary, Stroke, StudyHit,
@@ -177,6 +178,15 @@ const persistSettings = debounce(() => {
 /** Settings changed in the last moments must not be lost on close or hide. */
 export function flushSettings(): void {
   persistSettings.flush();
+}
+
+/**
+ * Record the comfort counters without re-applying themes or re-rendering the
+ * page: they change every second and are not a user preference.
+ */
+export function setComfortLog(log: ComfortLog): void {
+  state.settings = { ...state.settings, comfortLog: log };
+  persistSettings();
 }
 
 export async function initStore(): Promise<void> {

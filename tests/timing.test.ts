@@ -186,6 +186,45 @@ describe("BreakScheduler", () => {
     expect(r.events.map((e) => e.what)).toEqual(["short"]);
     expect(s.snapshot(r.t).stretchSec).toBe(120);
   });
+
+  it("pause freezes the work clock and resume does not credit the paused gap", () => {
+    const s = new BreakScheduler(() => base);
+    s.tick(0, true);
+    let r = run(s, 0, 30);
+    expect(s.snapshot(r.t).workedSec).toBe(30);
+    s.pause();
+    r = run(s, r.t, 300); // five minutes paused
+    expect(r.events).toEqual([]);
+    expect(s.snapshot(r.t).paused).toBe(true);
+    expect(s.snapshot(r.t).workedSec).toBe(30);
+    s.resume(r.t);
+    r = run(s, r.t, 31);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+  });
+
+  it("a deferred break is postponed, never cancelled or shortened", () => {
+    const s = new BreakScheduler(() => base);
+    s.tick(0, true);
+    let r = run(s, 0, 50);
+    s.defer(40); // the reader is in the middle of an annotation
+    expect(s.snapshot(r.t).workedSec).toBe(10);
+    r = run(s, r.t, 51);
+    expect(r.events[0]?.what).toBe("short");
+    expect(r.events[0].at - 50_000).toBe(50_000); // 60 s of work, counted from the defer
+  });
+
+  it("deferring cannot move the clock backwards, and does nothing during a break", () => {
+    const s = new BreakScheduler(() => base);
+    s.tick(0, true);
+    const r = run(s, 0, 10);
+    s.defer(9999);
+    expect(s.snapshot(r.t).workedSec).toBe(0);
+    s.startNow(r.t, false);
+    const left = s.snapshot(r.t).breakLeftSec;
+    s.defer(30);
+    expect(s.snapshot(r.t).breakLeftSec).toBe(left);
+    expect(s.snapshot(r.t).phase).toBe("break");
+  });
 });
 
 describe("FocusClock", () => {

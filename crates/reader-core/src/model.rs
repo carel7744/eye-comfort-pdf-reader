@@ -217,6 +217,20 @@ pub struct Settings {
     pub blink_nudge: bool,
     pub blink_nudge_min: f64,
     pub stretch_limit_min: f64,
+    #[serde(default = "default_pre_break_warn_sec")]
+    pub pre_break_warn_sec: f64,
+    #[serde(default)]
+    pub break_sound: bool,
+    #[serde(default)]
+    pub breaks_paused: bool,
+    #[serde(default = "default_comfort_idle_sec")]
+    pub comfort_idle_sec: f64,
+    #[serde(default = "default_profile")]
+    pub profile: String,
+    #[serde(default)]
+    pub custom_profiles: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub comfort_log: Option<serde_json::Value>,
     pub focus_minutes: i64,
     pub ambient: String,
     pub ambient_volume: f64,
@@ -224,6 +238,10 @@ pub struct Settings {
     pub reduce_motion: bool,
     pub highlight_colors: Vec<String>,
 }
+
+fn default_pre_break_warn_sec() -> f64 { 60.0 }
+fn default_comfort_idle_sec() -> f64 { 60.0 }
+fn default_profile() -> String { "standard".into() }
 
 impl Default for Settings {
     fn default() -> Self {
@@ -252,6 +270,13 @@ impl Default for Settings {
             blink_nudge: true,
             blink_nudge_min: 5.0,
             stretch_limit_min: 45.0,
+            pre_break_warn_sec: 60.0,
+            break_sound: false,
+            breaks_paused: false,
+            comfort_idle_sec: 60.0,
+            profile: "standard".into(),
+            custom_profiles: vec![],
+            comfort_log: None,
             focus_minutes: 25,
             ambient: "off".into(),
             ambient_volume: 0.25,

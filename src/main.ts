@@ -24,8 +24,10 @@ import {
 } from "./core/store";
 import type { OpenDoc } from "./core/store";
 import type { DocMarks, DocumentRecord, Highlight, Rect, Stroke } from "./core/types";
+import { DEFAULT_SETTINGS } from "./core/types";
 import { history } from "./core/undo";
-import { $, debounce } from "./core/utils";
+import { applyProfile, profileById, profileFromSettings } from "./core/profiles";
+import { $, debounce, uid } from "./core/utils";
 import { Viewer } from "./viewer/viewer";
 import type { SelectionInfo } from "./viewer/viewer";
 import { mountDock, mountShell, setFindCount, syncDock } from "./ui/shell";
@@ -37,6 +39,7 @@ import { mountShortcuts, showShortcuts } from "./ui/shortcuts";
 import { setBusy, toast } from "./ui/toast";
 import { applyTheme, THEME_ORDER } from "./ui/theme";
 import { breakSnapshot, isBreaking, mountBreaks, startBreak } from "./features/breaks";
+import { comfortAdherence, comfortSnapshot, mountComfort } from "./features/comfort";
 import { mountFocus, toggle as toggleFocusTimer } from "./features/focus";
 import { flush, mountSessions, saveProgress } from "./features/session";
 import { keyConcepts, summarize } from "./features/study";
@@ -743,6 +746,34 @@ function registerActions(): void {
     },
     undo: () => stepHistory("undo"),
     redo: () => stepHistory("redo"),
+    setProfile: (id) => {
+      const profile = profileById(id, state.settings.customProfiles);
+      if (!profile) return;
+      // Only settings change: the open document, its page and its annotations
+      // are untouched, so switching a profile never moves the reader.
+      updateSettings({ ...applyProfile(state.settings, profile), profile: id });
+      const label = profile.nameKey ? t(profile.nameKey) : (profile.name ?? id);
+      toast(`${t("profiles")}: ${label}`, "info", 2200);
+    },
+    saveProfile: (name) => {
+      const label = name.trim();
+      if (!label) return;
+      const profile = profileFromSettings(`custom-${uid()}`, label, state.settings);
+      updateSettings({ customProfiles: [...state.settings.customProfiles, profile], profile: profile.id });
+      toast(`${t("profiles")}: ${label}`, "success", 2200);
+    },
+    restoreDefaults: () => {
+      // The reader's language, saved profiles, highlight colours and today's
+      // comfort log are not "comfort defaults" and are kept.
+      updateSettings({
+        ...DEFAULT_SETTINGS,
+        lang: state.settings.lang,
+        customProfiles: state.settings.customProfiles,
+        comfortLog: state.settings.comfortLog,
+        highlightColors: state.settings.highlightColors,
+      });
+      toast(t("restoreDefaults"), "info", 2000);
+    },
   });
 }
 
@@ -966,6 +997,7 @@ async function boot(): Promise<void> {
   mountPalette();
   mountShortcuts();
   mountBreaks();
+  mountComfort();
   mountFocus();
   mountSessions();
   mountKeyboard();
@@ -1057,7 +1089,9 @@ function renderRecentStrip(): void {
 
 /** Test-only inspection handle (`?e2e` in the URL). Never present in normal use. */
 if (new URLSearchParams(location.search).has("e2e")) {
-  (window as unknown as Record<string, unknown>).__lumen = { state, viewer, actions, breakSnapshot, updateSettings };
+  (window as unknown as Record<string, unknown>).__lumen = {
+    state, viewer, actions, breakSnapshot, updateSettings, comfort: comfortSnapshot, comfortAdherence,
+  };
 }
 
 void boot().catch((error) => {

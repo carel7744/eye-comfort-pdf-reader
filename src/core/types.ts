@@ -1,5 +1,8 @@
 /** Types mirroring the Rust core (serde camelCase). */
 
+import type { ComfortLog } from "./comfort";
+import type { StringKey } from "./i18n";
+
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Point { x: number; y: number }
 
@@ -147,6 +150,20 @@ export interface Settings {
   blinkNudgeMin: number;
   /** Continuous work without a break that forces a long break. */
   stretchLimitMin: number;
+  /** Gentle warning this many seconds before a break is due (0 = off). */
+  preBreakWarnSec: number;
+  /** A soft tone when the break screen opens. */
+  breakSound: boolean;
+  /** The reader paused the break system. */
+  breaksPaused: boolean;
+  /** Input silence that ends "active reading" in the comfort engine. */
+  comfortIdleSec: number;
+  /** Active reading profile. */
+  profile: string;
+  /** Reader-saved profiles (patches of the settings above). */
+  customProfiles: { id: string; name?: string; nameKey?: StringKey; patch: Partial<Settings> }[];
+  /** Today's comfort counters, kept so the dashboard survives a restart. */
+  comfortLog: ComfortLog | null;
   focusMinutes: number;
   ambient: string;
   ambientVolume: number;
@@ -183,6 +200,13 @@ export const DEFAULT_SETTINGS: Settings = {
   blinkNudge: true,
   blinkNudgeMin: 5,
   stretchLimitMin: 45,
+  preBreakWarnSec: 60,
+  breakSound: false,
+  breaksPaused: false,
+  comfortIdleSec: 60,
+  profile: "standard",
+  customProfiles: [],
+  comfortLog: null,
   focusMinutes: 25,
   ambient: "off",
   ambientVolume: 0.25,

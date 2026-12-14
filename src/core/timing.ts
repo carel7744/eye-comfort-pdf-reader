@@ -48,6 +48,8 @@ export interface BreakSnapshot {
   completed: number;
   /** Continuous work since the last completed break. */
   stretchSec: number;
+  /** The reader paused the break system (the work clock is frozen). */
+  paused: boolean;
 }
 
 export interface BreakTickResult {
@@ -67,6 +69,7 @@ export class BreakScheduler {
   private long = false;
   private completed = 0;
   private stretch = 0;
+  private paused = false;
 
   constructor(private readonly policy: () => BreakPolicy) {}
 
@@ -84,6 +87,10 @@ export class BreakScheduler {
       }
       return result;
     }
+
+    // Paused by the reader: no work accrues, and the paused gap is not a rest
+    // either, so the stretch and the break clock simply stand still.
+    if (this.paused) return result;
 
     if (!policy.enabled) {
       this.worked = 0;
@@ -118,6 +125,30 @@ export class BreakScheduler {
     return this.begin(now, long, this.policy());
   }
 
+  /** Freeze the work clock (the reader asked to pause reminders). */
+  pause(): void {
+    this.paused = true;
+  }
+
+  /** Resume without crediting the paused gap as work or as rest. */
+  resume(now: number): void {
+    this.paused = false;
+    this.last = now;
+  }
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /**
+   * Postpone the next break by `seconds` of work, e.g. because the reader is in
+   * the middle of an annotation. Never shortens the remaining work time.
+   */
+  defer(seconds: number): void {
+    if (this.phase === "break" || seconds <= 0) return;
+    this.worked = Math.max(0, this.worked - seconds);
+  }
+
   /** Skip the running break; only allowed when the policy says so. */
   skip(): boolean {
     if (this.phase !== "break" || !this.policy().skippable) return false;
@@ -137,6 +168,7 @@ export class BreakScheduler {
       long: this.long,
       completed: this.completed,
       stretchSec: this.stretch,
+      paused: this.paused,
     };
   }
 

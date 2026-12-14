@@ -50,6 +50,11 @@ let stepText = "";
 let blinks = new BlinkPacer(blinkIntervalSec());
 let blinkInterval = blinkIntervalSec();
 
+/** A pointer gesture (annotation) is in progress, or just ended. */
+const ANNOTATION_GRACE_MS = 1500;
+let pointerDown = false;
+let lastPointerUp = 0;
+
 export function isBreaking(): boolean {
   return breaking;
 }
@@ -60,6 +65,10 @@ export function breakSnapshot(): BreakSnapshot {
 }
 
 export function mountBreaks(): void {
+  window.addEventListener("pointerdown", () => { pointerDown = true; }, true);
+  for (const type of ["pointerup", "pointercancel"] as const) {
+    window.addEventListener(type, () => { pointerDown = false; lastPointerUp = Date.now(); }, true);
+  }
   window.addEventListener("keydown", (event) => {
     if (breaking && (event.key === "Escape" || event.key === "Enter")) {
       event.preventDefault();
@@ -81,6 +90,12 @@ function isActive(): boolean {
 
 function step(): void {
   const now = Date.now();
+  if (state.settings.breaksPaused && !scheduler.isPaused) scheduler.pause();
+  else if (!state.settings.breaksPaused && scheduler.isPaused) scheduler.resume(now);
+  // Never drop a break into the middle of an annotation: postpone it while the
+  // reader is drawing or erasing, and let it arrive as soon as they stop.
+  const annotating = state.ui.tool !== "none" && (pointerDown || now - lastPointerUp < ANNOTATION_GRACE_MS);
+  if (annotating && !breaking && scheduler.snapshot(now).untilBreakSec <= 15) scheduler.defer(15);
   const wanted = blinkIntervalSec();
   if (wanted !== blinkInterval) {
     blinkInterval = wanted;
@@ -140,7 +155,40 @@ function showBreak(isLong: boolean, seconds: number): void {
 
   $("break-step").style.transition = "opacity 300ms ease";
   blinks.defer(Date.now());
+  chime();
   paint(Date.now());
+}
+
+/**
+ * A soft two-note chime when the break screen opens. Optional, quiet, and
+ * silent when audio is unavailable or the browser blocks it.
+ */
+function chime(): void {
+  if (!state.settings.breakSound) return;
+  try {
+    const Ctor = window.AudioContext
+      ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return;
+    const ctx = new Ctor();
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    [528, 396].forEach((freq, index) => {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      const at = now + index * 0.35;
+      osc.start(at);
+      osc.stop(at + 0.6);
+    });
+    gain.gain.exponentialRampToValueAtTime(0.06, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1);
+    window.setTimeout(() => { void ctx.close().catch(() => {}); }, 1500);
+  } catch {
+    /* sound is decorative: never let it break the break */
+  }
 }
 
 function paint(now: number): void {

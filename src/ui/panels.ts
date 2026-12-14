@@ -13,6 +13,7 @@ import type { DocumentRecord, Flashcard } from "../core/types";
 import { $, el, fmtClock, fmtDate, fmtDuration, fmtNumber, snippet, uid } from "../core/utils";
 import { api } from "../core/bridge";
 import { cardsToAnkiTsv, generateCards } from "../features/study";
+import { comfortAdherence, comfortSnapshot } from "../features/comfort";
 import { toast } from "./toast";
 
 const TITLES: Record<PanelName, StringKey> = {
@@ -491,11 +492,17 @@ function renderStats(body: HTMLElement): void {
     return node;
   };
   const grid = el("div", { class: "stack" });
+  const comfort = comfortSnapshot();
   grid.append(
     tile(t("today"), `${fmtDuration(stats.todaySeconds)} · ${stats.todayPages} ${t("pages")}`, "sun"),
     tile(t("total"), `${fmtDuration(stats.totalSeconds)} · ${stats.totalPages} ${t("pages")}`, "clock"),
     tile(t("streak"), `${stats.streakDays} ${t("days")}`, "sparkle"),
     tile(t("avgSession"), fmtDuration(stats.avgSessionSeconds), "chart"),
+    // Eye comfort: measured active reading only — idle, unfocused and break
+    // time are never counted as reading (see core/comfort.ts).
+    tile(t("comfortToday"), fmtDuration(Math.round(comfort.activeSec)), "leaf"),
+    tile(t("comfortBreaks"), `${comfort.breaks} · ${comfortAdherence()}% ${t("comfortAdherence")}`, "check"),
+    tile(t("comfortStretch"), `${fmtDuration(Math.round(comfort.continuousSec))} · ${comfort.interruptions} ${t("comfortInterruptions")}`, "clock"),
   );
   body.append(grid);
 

@@ -21,7 +21,7 @@ describe("TypeScript ↔ Rust contract", () => {
       const r = rustDefaults.get(key);
       expect(r, `Rust default for ${key}`).toBeDefined();
       const expected = typeof value === "string" ? `"${value}".into()` : String(value);
-      const normalised = r!.replace(/\.0$/, "");
+      const normalised = (r === "None" ? "null" : r!).replace(/\.0$/, "");
       expect(normalised, key).toBe(expected.replace(/\.0$/, ""));
     }
   });

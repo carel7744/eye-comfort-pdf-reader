@@ -5,6 +5,8 @@ import { icon } from "../core/icons";
 import { t } from "../core/i18n";
 import type { StringKey } from "../core/i18n";
 import { setUi, state, updateSettings } from "../core/store";
+import { BUILTIN_PROFILES } from "../core/profiles";
+import type { ReadingProfile } from "../core/profiles";
 import { $, el } from "../core/utils";
 import { THEMES, applyTheme } from "./theme";
 
@@ -238,17 +240,40 @@ function buildReading(body: HTMLElement): void {
 }
 
 function buildTimer(body: HTMLElement): void {
+  const profileRow = el("div", { class: "control control--inline" });
+  const profileSelect = el("select", { "aria-label": t("profiles") });
+  const profiles: ReadingProfile[] = [...BUILTIN_PROFILES, ...(state.settings.customProfiles as ReadingProfile[])];
+  for (const profile of profiles) {
+    const option = el("option", { value: profile.id, text: profile.nameKey ? t(profile.nameKey) : (profile.name ?? profile.id) });
+    if (profile.id === state.settings.profile) option.selected = true;
+    profileSelect.append(option);
+  }
+  profileSelect.addEventListener("change", () => actions.setProfile(profileSelect.value));
+  const saveProfile = el("button", { class: "btn btn--outline btn--sm", type: "button", text: t("saveProfile") });
+  saveProfile.addEventListener("click", () => {
+    actions.saveProfile(`${t("profiles")} ${state.settings.customProfiles.length + 1}`);
+  });
+  profileRow.append(el("span", { class: "control__label", text: t("profiles") }), profileSelect);
+  const restore = el("button", { class: "btn btn--outline btn--sm", type: "button", text: t("restoreDefaults") });
+  restore.addEventListener("click", () => actions.restoreDefaults());
+
   body.append(section(
     "timer",
+    profileRow,
+    el("div", { class: "row" }, saveProfile, restore),
     switchRow("breaksEnabled", state.settings.breaksEnabled, (value) => updateSettings({ breaksEnabled: value })),
+    switchRow("breaksPaused", state.settings.breaksPaused, (value) => updateSettings({ breaksPaused: value })),
     numberField("breakInterval", state.settings.breakIntervalMin, 1, 180, 1, (value) => updateSettings({ breakIntervalMin: value })),
     numberField("breakLength", state.settings.breakDurationSec, 5, 600, 5, (value) => updateSettings({ breakDurationSec: value })),
+    numberField("preBreakWarn", state.settings.preBreakWarnSec, 0, 300, 10, (value) => updateSettings({ preBreakWarnSec: value })),
+    switchRow("breakSound", state.settings.breakSound, (value) => updateSettings({ breakSound: value })),
     switchRow("blinkNudgeLabel", state.settings.blinkNudge, (value) => updateSettings({ blinkNudge: value })),
     numberField("blinkNudgeEvery", state.settings.blinkNudgeMin, 1, 60, 1, (value) => updateSettings({ blinkNudgeMin: value })),
     switchRow("breakSkippable", state.settings.breakSkippable, (value) => updateSettings({ breakSkippable: value })),
     numberField("longBreak", state.settings.longBreakMin, 1, 60, 1, (value) => updateSettings({ longBreakMin: value })),
     numberField("longBreakEvery", state.settings.longBreakEvery, 2, 12, 1, (value) => updateSettings({ longBreakEvery: value })),
     numberField("stretchLimit", state.settings.stretchLimitMin, 10, 240, 5, (value) => updateSettings({ stretchLimitMin: value })),
+    numberField("comfortIdle", state.settings.comfortIdleSec, 15, 600, 5, (value) => updateSettings({ comfortIdleSec: value })),
     numberField("focusLength", state.settings.focusMinutes, 5, 180, 5, (value) => updateSettings({ focusMinutes: value })),
     el("p", { class: "hint", text: t("breakNote") }),
   ));
