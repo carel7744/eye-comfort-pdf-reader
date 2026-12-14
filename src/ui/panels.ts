@@ -12,7 +12,7 @@ import type { PanelName } from "../core/store";
 import type { DocumentRecord, Flashcard } from "../core/types";
 import { $, el, fmtClock, fmtDate, fmtDuration, fmtNumber, snippet, uid } from "../core/utils";
 import { api } from "../core/bridge";
-import { generateCards } from "../features/study";
+import { cardsToAnkiTsv, generateCards } from "../features/study";
 import { toast } from "./toast";
 
 const TITLES: Record<PanelName, StringKey> = {
@@ -379,7 +379,12 @@ function renderCards(body: HTMLElement): void {
     const text = cards.map((card) => `## ${card.front}\n\n${card.back}\n\n<sub>${card.source} · p.${card.page ?? "–"}</sub>\n`).join("\n");
     void api.saveFile("flashcards.md", text, "text");
   });
-  head.append(reviewBtn, exportMd);
+  const exportAnki = el("button", { class: "btn btn--sm", type: "button", text: t("exportAnki") });
+  exportAnki.addEventListener("click", () => {
+    if (!cards.length) return toast(t("noCards"), "error");
+    void api.saveFile("flashcards-anki.tsv", cardsToAnkiTsv(cards), "text");
+  });
+  head.append(reviewBtn, exportMd, exportAnki);
   body.append(head);
 
   if (review) {
