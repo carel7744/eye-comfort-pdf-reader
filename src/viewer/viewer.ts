@@ -17,6 +17,8 @@ import type { Rect, Settings, Stroke } from "../core/types";
 import { marksFor, state } from "../core/store";
 import { clamp, uid } from "../core/utils";
 import { mergeRects, planCanvas } from "../core/geometry";
+import { pendingNav, scrollPageAction } from "../core/navigation";
+import type { PendingNav } from "../core/navigation";
 import type { CanvasPlan } from "../core/geometry";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -109,6 +111,8 @@ export class Viewer {
   private readingWidth = 100;
   /** Incremented on every load/destroy; async work compares it to detect staleness. */
   private loadGen = 0;
+  /** Destination of an in-flight programmatic scroll; scroll tracking must not revert it. */
+  private navHold: PendingNav | null = null;
   private active = 0;
   private pumpFrame = 0;
   private resizeTimer: number | undefined;
@@ -119,6 +123,9 @@ export class Viewer {
     this.pagesEl = pagesEl;
     this.hooks = hooks;
     this.host.addEventListener("scroll", () => this.onScroll(), { passive: true });
+    // The user grabbing the scroll cancels a programmatic navigation hold.
+    this.host.addEventListener("wheel", () => { this.navHold = null; }, { passive: true });
+    this.host.addEventListener("touchstart", () => { this.navHold = null; }, { passive: true });
     document.addEventListener("selectionchange", () => this.queueSelection());
     window.addEventListener("resize", () => {
       window.clearTimeout(this.resizeTimer);
@@ -788,7 +795,9 @@ export class Viewer {
     const target = this.slots[clamp(Math.round(page), 1, this.slots.length) - 1];
     if (!target) return;
     const behavior: ScrollBehavior = smooth && !document.body.dataset.reduceMotion ? "smooth" : "auto";
-    this.host.scrollTo({ top: Math.max(0, target.wrap.offsetTop - 10), behavior });
+    const top = Math.max(0, target.wrap.offsetTop - 10);
+    this.navHold = pendingNav(target.index, top, Date.now());
+    this.host.scrollTo({ top, behavior });
     this.setCurrent(target.index);
   }
 
@@ -796,8 +805,9 @@ export class Viewer {
   goToRect(page: number, rect: Rect): void {
     const slot = this.slots[page - 1];
     if (!slot) return;
-    const top = slot.wrap.offsetTop + rect.y * slot.height - this.host.clientHeight * 0.35;
-    this.host.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    const top = Math.max(0, slot.wrap.offsetTop + rect.y * slot.height - this.host.clientHeight * 0.35);
+    this.navHold = pendingNav(page, top, Date.now());
+    this.host.scrollTo({ top, behavior: "smooth" });
     this.setCurrent(page);
   }
 
@@ -809,10 +819,14 @@ export class Viewer {
 
   private onScroll(): void {
     if (!this.slots.length) return;
-    const mid = this.host.scrollTop + this.host.clientHeight * 0.4;
-    const [first] = this.slotRange(mid, mid);
-    const candidate = this.slots[first]?.index ?? this.current;
-    if (candidate !== this.current) this.setCurrent(candidate);
+    const action = scrollPageAction(this.navHold, this.host.scrollTop, Date.now());
+    if (action === "clear") this.navHold = null;
+    if (action !== "suppress") {
+      const mid = this.host.scrollTop + this.host.clientHeight * 0.4;
+      const [first] = this.slotRange(mid, mid);
+      const candidate = this.slots[first]?.index ?? this.current;
+      if (candidate !== this.current) this.setCurrent(candidate);
+    }
     this.requestRender();
   }
 
@@ -1071,6 +1085,7 @@ export class Viewer {
       }
     }
     this.current = 1;
+    this.navHold = null;
   }
 }
 

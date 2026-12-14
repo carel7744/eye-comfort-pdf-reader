@@ -47,8 +47,16 @@ import { AmbientPlayer } from "./features/ambient";
 /** Strokes erased during the current eraser drag (one undo step per drag). */
 let erasedInGesture: Stroke[] = [];
 
+/**
+ * True while a tab/document switch is loading. viewer.load() jumps to the
+ * incoming tab's page before state.doc points at it, so onPage would write
+ * that page onto the outgoing tab; ignore page events until the switch lands.
+ */
+let docSwitching = 0;
+
 const viewer = new Viewer($("viewport"), $("pages"), {
   onPage: (page) => {
+    if (docSwitching > 0) return;
     setPage(page);
     persistProgress();
   },
@@ -139,7 +147,11 @@ async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBy
     return;
   }
   snapshotActiveTab();
-  const { numPages } = await viewer.load(bytes, first.id, first.lastPage);
+  docSwitching += 1;
+  const { numPages } = await viewer.load(bytes, first.id, first.lastPage).catch((error) => {
+    docSwitching -= 1;
+    throw error;
+  });
   viewer.setDocId(first.id);
   // Pages are on screen from here on: the welcome card must go away even if a
   // later step stumbles.
@@ -174,6 +186,7 @@ async function openBytes(bytes: ArrayBuffer, path: string, title: string, sizeBy
   };
   addTab(doc);
   setDoc(doc);
+  docSwitching -= 1;
   viewer.applySettings(state.settings);
   viewer.setTool(state.ui.tool);
   invalidateThumbs();
@@ -221,10 +234,12 @@ async function openRecord(record: DocumentRecord): Promise<void> {
   await openPath(path);
 }
 
-/** Remember the active tab's zoom so switching back restores it. */
+/** Remember the active tab's page and zoom so switching back restores them. */
 function snapshotActiveTab(): void {
   const doc = state.doc;
   if (!doc) return;
+  // viewer.page is the navigation intent; doc.page can lag a smooth scroll.
+  if (viewer.isOpen) doc.page = Math.min(Math.max(1, viewer.page), doc.numPages);
   doc.zoomMode = state.ui.zoomMode;
   doc.zoomScale = state.viewerScale;
 }
@@ -235,9 +250,11 @@ async function activateDoc(doc: OpenDoc): Promise<void> {
   snapshotActiveTab();
   flush();
   let numPages: number;
+  docSwitching += 1;
   try {
     ({ numPages } = await viewer.load(doc.bytes, doc.record.id, doc.page));
   } catch (error) {
+    docSwitching -= 1;
     // A faster tab switch superseded this load; the newer one wins.
     if (String(error).includes("superseded")) return;
     throw error;
@@ -252,6 +269,9 @@ async function activateDoc(doc: OpenDoc): Promise<void> {
   viewer.setZoomMode(doc.zoomMode, doc.zoomScale);
   state.viewerScale = viewer.scaleValue;
   state.ui.zoomMode = doc.zoomMode;
+  // Zoom restore re-layouts and can move the scroll; land on the tab's page.
+  viewer.goToPage(doc.page, false);
+  docSwitching -= 1;
   invalidateThumbs();
   if (!doc.toc.length) {
     void viewer.loadToc().then((toc) => {

@@ -22,9 +22,9 @@ test("TABS: opening two files keeps both, switching restores page, closing falls
     assert.equal(strip.hidden, false, "tab strip visible with two documents");
     assert.equal(strip.tabs, 2);
 
-    // Move the active (second) document to page 2, switch to the first tab.
+    // Move the active (second) document to page 2 and switch away at once,
+    // mid smooth-scroll: the destination page must still be the tab's page.
     await page.evaluate(() => window.__lumen.actions.goToPage(2));
-    await settle(page, 400);
     const secondId = await page.evaluate(() => window.__lumen.state.doc.record.id);
     await page.click("#doc-tabs .tab:first-child .tab__label");
     await page.waitForFunction((id) => window.__lumen.state.doc.record.id !== id, secondId, { timeout: 20000 });
@@ -43,6 +43,7 @@ test("TABS: opening two files keeps both, switching restores page, closing falls
     await page.waitForFunction(() => window.__lumen.state.tabs.length === 1, null, { timeout: 20000 });
     await settle(page);
     assert.equal(await page.evaluate(() => window.__lumen.state.doc.record.title), titles[0]);
+    assert.equal(await page.evaluate(() => window.__lumen.state.doc.page), 1, "first tab page not overwritten by switch");
     assert.equal(await page.evaluate(() => document.getElementById("doc-tabs").hidden), true);
   } finally { await browser.close(); }
 });
