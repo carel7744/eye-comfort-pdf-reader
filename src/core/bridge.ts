@@ -7,7 +7,7 @@
  */
 
 import { fold } from "./textfold";
-import { DEFAULT_SETTINGS } from "./types";
+import { migrateSettings } from "./types";
 import type {
   DocHit, DocMarks, DocumentRecord, Flashcard, Highlight, Note, Session,
   Settings, StatsSummary, Stroke, StudyHit,
@@ -113,7 +113,11 @@ const tauriBridge: Bridge = {
   addReadSeconds: (docId, seconds) => call<void>("add_read_seconds", { docId, seconds }),
   setFavorite: (docId, favorite) => call<void>("set_favorite", { docId, favorite }),
   removeDocument: (docId) => call<void>("remove_document", { docId }),
-  loadSettings: async () => ({ ...DEFAULT_SETTINGS, ...(await call<Partial<Settings>>("load_settings")) }),
+  loadSettings: async () => {
+    const { settings, migrated } = migrateSettings(await call<Partial<Settings>>("load_settings"));
+    if (migrated) void call<void>("save_settings", { settings }).catch(() => {});
+    return settings;
+  },
   saveSettings: (settings) => call<void>("save_settings", { settings }),
   loadMarks: (docId) => call<DocMarks>("load_marks", { docId }),
   saveHighlight: (highlight) => call<void>("save_highlight", { highlight }),
@@ -236,7 +240,11 @@ const webBridge: Bridge = {
     writeJson(LS.docs, readJson<DocumentRecord[]>(LS.docs, []).filter((d) => d.id !== docId));
     localStorage.removeItem(LS.marks(docId));
   },
-  loadSettings: async () => ({ ...DEFAULT_SETTINGS, ...readJson<Partial<Settings>>(LS.settings, {}) }),
+  loadSettings: async () => {
+    const { settings, migrated } = migrateSettings(readJson<Partial<Settings>>(LS.settings, {}));
+    if (migrated) writeJson(LS.settings, settings);
+    return settings;
+  },
   saveSettings: async (settings) => writeJson(LS.settings, settings),
   loadMarks: async (docId) => ({ ...emptyMarks(), ...readJson<Partial<DocMarks>>(LS.marks(docId), {}) }),
   saveHighlight: async (highlight) => {

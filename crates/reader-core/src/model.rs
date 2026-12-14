@@ -190,6 +190,10 @@ pub struct DocHit {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
+    /// Schema version of the persisted blob. Field-level default (0) so a
+    /// pre-versioning blob is recognisable as such, unlike fresh defaults.
+    #[serde(default)]
+    pub settings_version: i64,
     pub theme: String,
     pub brightness: f64,
     pub warmth: f64,
@@ -224,6 +228,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            settings_version: 2,
             theme: "warm-dark".into(),
             brightness: 88.0,
             warmth: 14.0,

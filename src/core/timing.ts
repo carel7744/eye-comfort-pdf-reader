@@ -143,7 +143,9 @@ export class BreakScheduler {
   private begin(now: number, forceLong: boolean | undefined, policy: BreakPolicy): { long: boolean; seconds: number } {
     const limit = Math.max(0, policy.stretchLimitSec ?? 0);
     const overdue = limit > 0 && this.stretch >= limit;
-    const long = forceLong ?? (overdue || (policy.longEvery > 0 && this.completed > 0 && this.completed % policy.longEvery === 0));
+    // `completed` counts breaks already finished, so the break starting now
+    // is number completed+1: with longEvery=3 the 3rd, 6th, … are long.
+    const long = forceLong ?? (overdue || (policy.longEvery > 0 && (this.completed + 1) % policy.longEvery === 0));
     const seconds = long ? Math.max(30, policy.longBreakSec) : Math.max(5, policy.breakSec);
     this.phase = "break";
     this.long = long;

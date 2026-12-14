@@ -231,6 +231,11 @@ fn salvage_settings(json: &str) -> Settings {
         Ok(serde_json::Value::Object(map)) => map,
         _ => return Settings::default(),
     };
+    // A blob without a version stamp predates versioning: keep it recognisable
+    // as version 0 so the frontend migration still runs on salvaged settings.
+    if !stored.contains_key("settingsVersion") {
+        merged.insert("settingsVersion".into(), serde_json::json!(0));
+    }
     for (key, value) in stored {
         if !merged.contains_key(&key) {
             continue;

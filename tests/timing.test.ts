@@ -99,12 +99,20 @@ describe("BreakScheduler", () => {
     expect(r.finished).toEqual({ skipped: false });
   });
 
+  it("with longEvery=3 the 3rd and 6th breaks are long (hourly at 20-minute intervals)", () => {
+    const s = new BreakScheduler(() => base);
+    s.tick(0, true);
+    const { events } = run(s, 0, 900);
+    const kinds = events.filter((e) => e.what === "short" || e.what === "long").map((e) => e.what);
+    expect(kinds.slice(0, 6)).toEqual(["short", "short", "long", "short", "short", "long"]);
+  });
+
   it("every n-th break is long", () => {
     const s = new BreakScheduler(() => ({ ...base, longEvery: 2 }));
     s.tick(0, true);
     const { events } = run(s, 0, 500);
     const kinds = events.filter((e) => e.what === "short" || e.what === "long").map((e) => e.what);
-    expect(kinds.slice(0, 4)).toEqual(["short", "short", "long", "short"]);
+    expect(kinds.slice(0, 4)).toEqual(["short", "long", "short", "long"]);
   });
 
   it("mandatory breaks cannot be skipped; skippable ones can, without counting as completed", () => {

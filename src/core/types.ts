@@ -119,6 +119,8 @@ export interface DocHit { kind: string; page: number; snippet: string; color?: s
 export interface StudyHit { kind: string; docId: string; docTitle: string; page: number; snippet: string }
 
 export interface Settings {
+  /** Schema version of the persisted blob; drives one-time migrations. */
+  settingsVersion: number;
   theme: string;
   brightness: number;
   warmth: number;
@@ -153,7 +155,10 @@ export interface Settings {
   highlightColors: string[];
 }
 
+export const SETTINGS_VERSION = 2;
+
 export const DEFAULT_SETTINGS: Settings = {
+  settingsVersion: SETTINGS_VERSION,
   theme: "warm-dark",
   brightness: 88,
   warmth: 14,
@@ -185,3 +190,23 @@ export const DEFAULT_SETTINGS: Settings = {
   reduceMotion: false,
   highlightColors: ["#f4d06f", "#9ad29b", "#8cc7e8", "#e79fb4", "#c3a6ea"],
 };
+
+/**
+ * Merge a persisted (possibly older) settings blob over the defaults and run
+ * one-time migrations. `migrated` tells the caller to persist the result.
+ *
+ * v1 -> v2: builds up to v1.1.x persisted the old longBreakEvery default of 4;
+ * v1.2.0 intended 3 (a long break roughly hourly at 20-minute intervals) but
+ * upgrading users kept 4. A stored 4 from before v2 is therefore treated as
+ * the old default and moved to 3. Trade-off: a user who deliberately chose 4
+ * on an old build is moved once too — the version stamp means choosing 4
+ * again afterwards sticks. Any other stored value is left untouched.
+ */
+export function migrateSettings(raw: Partial<Settings>): { settings: Settings; migrated: boolean } {
+  const settings: Settings = { ...DEFAULT_SETTINGS, ...raw };
+  const from = typeof raw.settingsVersion === "number" ? raw.settingsVersion : 0;
+  if (from >= SETTINGS_VERSION) return { settings, migrated: false };
+  if (raw.longBreakEvery === 4) settings.longBreakEvery = DEFAULT_SETTINGS.longBreakEvery;
+  settings.settingsVersion = SETTINGS_VERSION;
+  return { settings, migrated: true };
+}
