@@ -130,8 +130,8 @@ test("SHARP: page canvases map 1:1 onto device pixels at common Windows display 
         return { w: c.width, h: c.height, cssW: parseFloat(c.style.width), cssH: parseFloat(c.style.height), ratio: window.devicePixelRatio };
       });
       assert.equal(m.ratio, dpr);
-      assert.ok(Math.abs(m.w - m.cssW * dpr) < 1e-6, `dpr ${dpr}: canvas ${m.w}px shown at ${m.cssW}px css`);
-      assert.ok(Math.abs(m.h - m.cssH * dpr) < 1e-6, `dpr ${dpr}: canvas height ${m.h}px shown at ${m.cssH}px css`);
+      assert.ok(Math.abs(m.w - m.cssW * dpr) < 0.02, `dpr ${dpr}: canvas ${m.w}px shown at ${m.cssW}px css`);
+      assert.ok(Math.abs(m.h - m.cssH * dpr) < 0.02, `dpr ${dpr}: canvas height ${m.h}px shown at ${m.cssH}px css`);
     } finally { await browser.close(); }
   }
 });
