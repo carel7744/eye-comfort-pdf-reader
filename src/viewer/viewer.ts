@@ -14,7 +14,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
 import type { PDFDocumentProxy, PageViewport, RenderTask } from "pdfjs-dist";
 import type { Rect, Settings, Stroke } from "../core/types";
-import { marksFor } from "../core/store";
+import { marksFor, state } from "../core/store";
 import { clamp, uid } from "../core/utils";
 import { mergeRects, planCanvas } from "../core/geometry";
 import type { CanvasPlan } from "../core/geometry";
@@ -98,7 +98,8 @@ export class Viewer {
   private current = 1;
   private docId = "";
   private tool: "none" | "pen" | "highlighter" | "eraser" = "none";
-  private brush = { color: "#d64545", width: 3, opacity: 0.9 };
+  /** Mirrors the toolbar brush; main.ts keeps it in sync through setBrush(). */
+  private brush = { color: state.brushColor, width: state.brushWidth, opacity: state.brushOpacity };
   private liveStroke: Stroke | null = null;
   private livePoints: { x: number; y: number }[] = [];
   private drawing = false;

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.2.0 — 2026-12-14
+
+### Fixed
+- **Every stroke came out red.** The toolbar wrote the chosen colour, width
+  and opacity into the app state, but the viewer kept its own hard-coded
+  brush and was never told. The brush is now pushed into the viewer on every
+  change (and initialised from the same state), so the pen and highlighter
+  use the selected colour.
+
+### Added
+- **A scripted, evidence-based eye break.** Each break now follows a timed
+  script (far focus → slow blinks → near–far focus, plus movement on long
+  breaks) instead of rotating suggestions, with its own per-phase countdown.
+  Added blink reminders between breaks, a 45-minute stretch guard that
+  upgrades an overdue break to the long one, a live "next break in"
+  countdown on the break button, and settings for both. A longer break now
+  falls every third break by default (5 minutes each hour). See
+  `docs/EYE_CARE.md` for the sources and their limits.
+
 ## 1.1.1 — 2026-12-14
 
 ### Fixed

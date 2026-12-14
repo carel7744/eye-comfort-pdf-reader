@@ -110,6 +110,21 @@ const persistProgress = debounce(() => {
   if (state.doc) saveProgress(state.doc.page);
 }, 600);
 
+/**
+ * Push the current pen/highlighter brush into the viewer.
+ *
+ * The viewer keeps its own brush object (it is the layer that actually draws),
+ * so without this the toolbar's colour, width and opacity never reached it and
+ * every stroke came out in the viewer's built-in red.
+ */
+let brushKey = "";
+function syncBrush(): void {
+  const key = `${state.brushColor}|${state.brushWidth}|${state.brushOpacity}`;
+  if (key === brushKey) return;
+  brushKey = key;
+  viewer.setBrush({ color: state.brushColor, width: state.brushWidth, opacity: state.brushOpacity });
+}
+
 const ambient = new AmbientPlayer();
 
 /* ---------------- document lifecycle ---------------- */
@@ -841,7 +856,9 @@ async function boot(): Promise<void> {
   mountSessions();
   mountKeyboard();
   on("ui", syncDrawerInset);
+  on("ui", syncBrush);
   syncDrawerInset();
+  syncBrush();
   mountDropZone();
 
   setPersistErrorHandler(() => toast(t("saveFailed"), "error", 7000));

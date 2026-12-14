@@ -5,7 +5,7 @@
     "pdfjs-dist": "^4.2.67",
     "tesseract.js": "^7.0.0"
   },
-  "description": "Lumen \u2014 a Windows-first, eye-comfort PDF study reader: Rust storage core, Tauri v2 shell, TypeScript + PDF.js reader, FA/EN.",
+  "description": "Lumen — a Windows-first, eye-comfort PDF study reader: Rust storage core, Tauri v2 shell, TypeScript + PDF.js reader, FA/EN.",
   "devDependencies": {
     "@tauri-apps/cli": "^2.1.0",
     "typescript": "^5.6.3",
@@ -29,5 +29,5 @@
     "test:watch": "vitest"
   },
   "type": "module",
-  "version": "1.1.1"
+  "version": "1.2.0"
 }

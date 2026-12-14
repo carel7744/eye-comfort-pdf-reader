@@ -108,6 +108,7 @@ export function mountTopbar(): void {
   focusChip.hidden = true;
 
   const breakBtn = button("btn btn--icon btn--ghost", "leaf", t("takeBreak"), () => actions.startBreak());
+  breakBtn.id = "break-now";
   const themeBtn = button("btn btn--icon btn--ghost", "sun", t("theme"), () => actions.cycleTheme());
   const settingsBtn = button("btn btn--icon btn--ghost", "sliders", t("settings"), () => actions.openSettings());
   const panelBtn = button("btn btn--icon btn--ghost", "panel", t("hidePanel"), () => actions.togglePanel());

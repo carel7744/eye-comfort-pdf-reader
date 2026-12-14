@@ -65,3 +65,19 @@ test("BREAKS: no break while no document is open; manual break works", async () 
     assert.equal(await overlayShown(page), true);
   } finally { await browser.close(); }
 });
+
+test("BREAKS: the break follows a timed eye-care script and the button counts down", async () => {
+  const { browser, page } = await fresh("en-small.pdf");
+  try {
+    await page.evaluate(() => window.__lumen.updateSettings({ breaksEnabled: true, breakDurationSec: 20, breakSkippable: true }));
+    await page.evaluate(() => window.__lumen.actions.startBreak());
+    assert.equal(await overlayShown(page), true);
+    const first = await page.textContent("#break-step");
+    assert.ok(first.includes("·"), `phase label: ${first}`);
+    await page.waitForTimeout(9000); // past the far-focus phase of a 20-second break
+    const second = await page.textContent("#break-step");
+    assert.notEqual(second.split("·")[0], first.split("·")[0], "the break moves on to its next phase");
+    const title = await page.getAttribute("#break-now", "title");
+    assert.ok((title || "").includes("·"), `break button label: ${title}`);
+  } finally { await browser.close(); }
+});

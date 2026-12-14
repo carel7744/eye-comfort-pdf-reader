@@ -140,6 +140,11 @@ export interface Settings {
   breakSkippable: boolean;
   longBreakMin: number;
   longBreakEvery: number;
+  /** Nudge for a slow, complete blink between breaks. */
+  blinkNudge: boolean;
+  blinkNudgeMin: number;
+  /** Continuous work without a break that forces a long break. */
+  stretchLimitMin: number;
   focusMinutes: number;
   ambient: string;
   ambientVolume: number;
@@ -168,7 +173,11 @@ export const DEFAULT_SETTINGS: Settings = {
   breakDurationSec: 20,
   breakSkippable: false,
   longBreakMin: 5,
-  longBreakEvery: 4,
+  // 20-minute breaks with a longer one every third: a 5-minute pause each hour.
+  longBreakEvery: 3,
+  blinkNudge: true,
+  blinkNudgeMin: 5,
+  stretchLimitMin: 45,
   focusMinutes: 25,
   ambient: "off",
   ambientVolume: 0.25,

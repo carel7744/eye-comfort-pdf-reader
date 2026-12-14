@@ -28,6 +28,11 @@ export interface BreakPolicy {
   /** Every n-th break is the long one (0 = never). */
   longEvery: number;
   skippable: boolean;
+  /**
+   * Continuous work without a completed break after which the next break is
+   * made long even if the counter says otherwise (0 = no such guard).
+   */
+  stretchLimitSec?: number;
 }
 
 export type BreakPhase = "off" | "working" | "break";
@@ -41,6 +46,8 @@ export interface BreakSnapshot {
   long: boolean;
   /** Breaks completed so far. */
   completed: number;
+  /** Continuous work since the last completed break. */
+  stretchSec: number;
 }
 
 export interface BreakTickResult {
@@ -59,6 +66,7 @@ export class BreakScheduler {
   private total = 0;
   private long = false;
   private completed = 0;
+  private stretch = 0;
 
   constructor(private readonly policy: () => BreakPolicy) {}
 
@@ -80,6 +88,7 @@ export class BreakScheduler {
     if (!policy.enabled) {
       this.worked = 0;
       this.away = 0;
+      this.stretch = 0;
       return result;
     }
 
@@ -89,9 +98,13 @@ export class BreakScheduler {
     }
 
     // Back at the book. A long enough absence was a rest in its own right.
-    if (this.away >= Math.max(policy.breakSec, 5)) this.worked = 0;
+    if (this.away >= Math.max(policy.breakSec, 5)) {
+      this.worked = 0;
+      this.stretch = 0;
+    }
     this.away = 0;
     this.worked += delta;
+    this.stretch += delta;
 
     if (this.worked >= Math.max(10, policy.intervalSec)) {
       result.started = this.begin(now, undefined, policy);
@@ -123,11 +136,14 @@ export class BreakScheduler {
       breakTotalSec: this.total,
       long: this.long,
       completed: this.completed,
+      stretchSec: this.stretch,
     };
   }
 
   private begin(now: number, forceLong: boolean | undefined, policy: BreakPolicy): { long: boolean; seconds: number } {
-    const long = forceLong ?? (policy.longEvery > 0 && this.completed > 0 && this.completed % policy.longEvery === 0);
+    const limit = Math.max(0, policy.stretchLimitSec ?? 0);
+    const overdue = limit > 0 && this.stretch >= limit;
+    const long = forceLong ?? (overdue || (policy.longEvery > 0 && this.completed > 0 && this.completed % policy.longEvery === 0));
     const seconds = long ? Math.max(30, policy.longBreakSec) : Math.max(5, policy.breakSec);
     this.phase = "break";
     this.long = long;
@@ -140,7 +156,12 @@ export class BreakScheduler {
     this.phase = "working";
     this.worked = 0;
     this.away = 0;
-    if (!skipped) this.completed += 1;
+    // A skipped break is not a rest: the stretch keeps counting towards the
+    // limit, so the next break is the longer one.
+    if (!skipped) {
+      this.completed += 1;
+      this.stretch = 0;
+    }
   }
 }
 

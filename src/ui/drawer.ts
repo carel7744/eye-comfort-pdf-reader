@@ -243,9 +243,12 @@ function buildTimer(body: HTMLElement): void {
     switchRow("breaksEnabled", state.settings.breaksEnabled, (value) => updateSettings({ breaksEnabled: value })),
     numberField("breakInterval", state.settings.breakIntervalMin, 1, 180, 1, (value) => updateSettings({ breakIntervalMin: value })),
     numberField("breakLength", state.settings.breakDurationSec, 5, 600, 5, (value) => updateSettings({ breakDurationSec: value })),
+    switchRow("blinkNudgeLabel", state.settings.blinkNudge, (value) => updateSettings({ blinkNudge: value })),
+    numberField("blinkNudgeEvery", state.settings.blinkNudgeMin, 1, 60, 1, (value) => updateSettings({ blinkNudgeMin: value })),
     switchRow("breakSkippable", state.settings.breakSkippable, (value) => updateSettings({ breakSkippable: value })),
     numberField("longBreak", state.settings.longBreakMin, 1, 60, 1, (value) => updateSettings({ longBreakMin: value })),
     numberField("longBreakEvery", state.settings.longBreakEvery, 2, 12, 1, (value) => updateSettings({ longBreakEvery: value })),
+    numberField("stretchLimit", state.settings.stretchLimitMin, 10, 240, 5, (value) => updateSettings({ stretchLimitMin: value })),
     numberField("focusLength", state.settings.focusMinutes, 5, 180, 5, (value) => updateSettings({ focusMinutes: value })),
     el("p", { class: "hint", text: t("breakNote") }),
   ));

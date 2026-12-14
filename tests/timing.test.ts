@@ -141,6 +141,43 @@ describe("BreakScheduler", () => {
     expect(events[0]).toEqual({ at: 10_000, what: "short" });
     expect(events[1].at - events[0].at).toBe(5_000);
   });
+
+  it("a long stretch without a completed break escalates the next break", () => {
+    // Skips are allowed here on purpose: they are what makes a stretch long.
+    const policy: BreakPolicy = { ...base, longEvery: 0, skippable: true, stretchLimitSec: 120 };
+    const s = new BreakScheduler(() => policy);
+    s.tick(0, true);
+    let r = run(s, 0, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+    expect(s.skip()).toBe(true); // a skipped break is not a rest
+    expect(s.snapshot(r.t).stretchSec).toBe(60);
+    r = run(s, r.t, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["long"]); // 120 s of stretch reached
+  });
+
+  it("a completed break resets the stretch", () => {
+    const policy: BreakPolicy = { ...base, longEvery: 0, skippable: true, stretchLimitSec: 120 };
+    const s = new BreakScheduler(() => policy);
+    s.tick(0, true);
+    let r = run(s, 0, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+    r = run(s, r.t, 19); // the 20-second break runs to its deadline, exactly
+    expect(r.events.map((e) => e.what)).toEqual(["done"]);
+    expect(s.snapshot(r.t).stretchSec).toBe(0);
+    r = run(s, r.t, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+  });
+
+  it("without a stretch limit the escalation never happens", () => {
+    const s = new BreakScheduler(() => ({ ...base, longEvery: 0, skippable: true }));
+    s.tick(0, true);
+    let r = run(s, 0, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+    s.skip();
+    r = run(s, r.t, 61);
+    expect(r.events.map((e) => e.what)).toEqual(["short"]);
+    expect(s.snapshot(r.t).stretchSec).toBe(120);
+  });
 });
 
 describe("FocusClock", () => {
