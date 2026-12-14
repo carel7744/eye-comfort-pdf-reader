@@ -8,6 +8,7 @@ import type { StringKey } from "../core/i18n";
 import { emit, on, progressOf, setUi, state, setPage, setTool } from "../core/store";
 import type { PanelName, Tool } from "../core/store";
 import { $, el, fmtNumber } from "../core/utils";
+import { history } from "../core/undo";
 import { themeName } from "./theme";
 
 const RAIL: { panel: PanelName; icon: IconName; label: StringKey }[] = [
@@ -297,10 +298,19 @@ function renderToolOptions(): void {
     emit("ui");
   });
   const clear = button("btn btn--sm btn--ghost", "trash", t("clearInk"), () => actions.clearInk(), 14);
+  const undo = button("btn btn--sm btn--ghost", "undo", t("undo"), () => actions.undo(), 14);
+  const redo = button("btn btn--sm btn--ghost", "redo", t("redo"), () => actions.redo(), 14);
+  undo.setAttribute("aria-label", `${t("undo")} (Ctrl+Z)`);
+  undo.title = `${t("undo")} (Ctrl+Z)`;
+  undo.disabled = !history.canUndo;
+  redo.setAttribute("aria-label", `${t("redo")} (Ctrl+Shift+Z)`);
+  redo.title = `${t("redo")} (Ctrl+Shift+Z)`;
+  redo.disabled = !history.canRedo;
   box.append(
     swatches,
     el("div", { class: "toolopts__row" }, el("span", { class: "control__value", text: t("pen") }), size),
     el("div", { class: "toolopts__row" }, el("span", { class: "control__value", text: "α" }), opacity),
+    el("div", { class: "toolopts__row" }, undo, redo),
     clear,
   );
   if (!existing) stage.append(box);

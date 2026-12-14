@@ -17,6 +17,8 @@ const ROWS: { keys: string[]; label: StringKey }[] = [
   { keys: ["P"], label: "pen" },
   { keys: ["H"], label: "highlighter" },
   { keys: ["E"], label: "eraser" },
+  { keys: ["Ctrl", "Z"], label: "undo" },
+  { keys: ["Ctrl", "Shift", "Z"], label: "redo" },
   { keys: ["F"], label: "cmdFocus" },
   { keys: ["Ctrl", "P"], label: "exportPdf" },
   { keys: ["?"], label: "cmdShortcuts" },

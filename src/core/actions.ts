@@ -55,6 +55,8 @@ export interface AppActions {
   deleteNote(id: string): void;
   deleteHighlight(id: string): void;
   clearInk(): void;
+  undo(): void;
+  redo(): void;
 }
 
 const noop = (): void => {};
@@ -106,6 +108,8 @@ export const actions: AppActions = {
   deleteNote: noop,
   deleteHighlight: noop,
   clearInk: noop,
+  undo: noop,
+  redo: noop,
 };
 
 export function setActions(impl: Partial<AppActions>): void {

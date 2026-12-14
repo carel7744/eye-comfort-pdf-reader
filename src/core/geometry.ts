@@ -63,3 +63,45 @@ export function sameCoverage(a: Rect[], b: Rect[]): boolean {
   const tb = total(b);
   return overlap / Math.max(ta, tb) > 0.9;
 }
+
+export interface CanvasPlan {
+  /** Backing-store size in device pixels. */
+  pixelW: number;
+  pixelH: number;
+  /** CSS size the canvas must be displayed at (pixels / device ratio when 1:1). */
+  cssW: number;
+  cssH: number;
+  /** Render transform for pdf.js (pixels per viewport unit). */
+  sx: number;
+  sy: number;
+  /** True when one canvas pixel maps to exactly one screen pixel. */
+  exact: boolean;
+}
+
+/**
+ * Backing store for a page canvas.
+ *
+ * Text is sharpest when every canvas pixel lands on exactly one screen pixel.
+ * Rendering at a fixed 2x and letting the browser shrink it to 1x, 1.25x or
+ * 1.5x (the usual Windows display scales) resamples the glyphs and softens
+ * them. So the canvas is sized as `round(css * deviceRatio)` and displayed at
+ * `pixels / deviceRatio`. Only when a page would exceed the pixel budget is
+ * the ratio reduced (then the CSS size stays the layout size).
+ */
+export function planCanvas(width: number, height: number, deviceRatio: number, budget = 20_000_000): CanvasPlan {
+  const wanted = Math.min(3, Math.max(1, Number.isFinite(deviceRatio) ? deviceRatio : 1));
+  const fit = Math.sqrt(budget / Math.max(1, width * height));
+  const ratio = Math.min(wanted, Math.max(1, fit));
+  const pixelW = Math.max(1, Math.round(width * ratio));
+  const pixelH = Math.max(1, Math.round(height * ratio));
+  const exact = ratio === wanted;
+  return {
+    pixelW,
+    pixelH,
+    cssW: exact ? pixelW / wanted : width,
+    cssH: exact ? pixelH / wanted : height,
+    sx: pixelW / width,
+    sy: pixelH / height,
+    exact,
+  };
+}

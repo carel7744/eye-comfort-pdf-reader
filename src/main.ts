@@ -18,11 +18,13 @@ import type { Lang } from "./core/i18n";
 import {
   addHighlight, addNote, addStroke, clearPageInk, emit, flushSettings, flushWrites, initStore, on, refreshCards,
   setPersistErrorHandler,
-  refreshDocs, removeHighlight, removeNote, removeStroke, setDoc, setPage, setUi, setTool,
+  refreshDocs, removeHighlight, removeNote, removeStroke, removeStrokes, restoreHighlight, restoreNote,
+  restoreStrokes, setDoc, setHighlightColor, setPage, setUi, setTool,
   state, toggleBookmark, toggleMarker, updateNote, updateSettings,
 } from "./core/store";
 import type { OpenDoc } from "./core/store";
-import type { DocMarks, DocumentRecord, Rect } from "./core/types";
+import type { DocMarks, DocumentRecord, Highlight, Rect, Stroke } from "./core/types";
+import { history } from "./core/undo";
 import { $, debounce } from "./core/utils";
 import { Viewer } from "./viewer/viewer";
 import type { SelectionInfo } from "./viewer/viewer";
@@ -42,6 +44,9 @@ import { exportAnnotatedPdfFile, exportMarkdownFile } from "./features/export";
 import { ocrCanvas, ocrScaleFor } from "./features/ocr";
 import { AmbientPlayer } from "./features/ambient";
 
+/** Strokes erased during the current eraser drag (one undo step per drag). */
+let erasedInGesture: Stroke[] = [];
+
 const viewer = new Viewer($("viewport"), $("pages"), {
   onPage: (page) => {
     setPage(page);
@@ -59,13 +64,48 @@ const viewer = new Viewer($("viewport"), $("pages"), {
   onCreateStroke: (stroke) => {
     addStroke(stroke);
     viewer.refreshMarks();
+    history.push({
+      label: t("undoStroke"),
+      undo: () => { removeStrokes([stroke.id]); viewer.refreshMarks(); },
+      redo: () => { restoreStrokes([stroke]); viewer.refreshMarks(); },
+    });
   },
   onEraseStroke: (id) => {
+    const stroke = state.doc?.marks.strokes.find((s) => s.id === id);
+    if (stroke) erasedInGesture.push(stroke);
     removeStroke(id);
     viewer.refreshMarks();
   },
+  onInkGestureEnd: () => {
+    // One drag of the eraser over several strokes is one undo step.
+    if (!erasedInGesture.length) return;
+    const gone = erasedInGesture;
+    erasedInGesture = [];
+    history.push({
+      label: t("undoErase"),
+      undo: () => { restoreStrokes(gone); viewer.refreshMarks(); },
+      redo: () => { removeStrokes(gone.map((s) => s.id)); viewer.refreshMarks(); },
+    });
+  },
 });
 
+/** Undo or redo the latest annotation edit and tell the user what happened. */
+function stepHistory(kind: "undo" | "redo"): void {
+  if (!state.doc) return;
+  try {
+    const command = kind === "undo" ? history.undo() : history.redo();
+    if (!command) {
+      toast(t(kind === "undo" ? "nothingToUndo" : "nothingToRedo"), "info", 1400);
+      return;
+    }
+    viewer.refreshMarks();
+    renderPanel();
+    toast(`${t(kind === "undo" ? "undone" : "redone")}: ${command.label}`, "info", 1600);
+  } catch (error) {
+    console.error(`${kind} failed`, error);
+    toast(String(error), "error", 5000);
+  }
+}
 const persistProgress = debounce(() => {
   if (state.doc) saveProgress(state.doc.page);
 }, 600);
@@ -360,8 +400,28 @@ function registerActions(): void {
     highlightSelection: (color) => {
       const selection = state.selection;
       if (!selection) return toast(t("noSelection"), "error");
+      const created: Highlight[] = [];
+      const recolored: { id: string; from: string; to: string }[] = [];
       for (const part of selection.parts) {
-        addHighlight({ page: part.page, color, text: part.text.slice(0, 800), rects: part.rects });
+        const before = new Map((state.doc?.marks.highlights ?? []).map((h) => [h.id, h.color]));
+        const result = addHighlight({ page: part.page, color, text: part.text.slice(0, 800), rects: part.rects });
+        if (!result) continue;
+        const previous = before.get(result.id);
+        if (previous === undefined) created.push(result);
+        else if (previous !== result.color) recolored.push({ id: result.id, from: previous, to: result.color });
+      }
+      if (created.length || recolored.length) {
+        history.push({
+          label: t("undoHighlight"),
+          undo: () => {
+            for (const h of created) removeHighlight(h.id);
+            for (const r of recolored) setHighlightColor(r.id, r.from);
+          },
+          redo: () => {
+            for (const h of created) restoreHighlight(h);
+            for (const r of recolored) setHighlightColor(r.id, r.to);
+          },
+        });
       }
       clearSelection();
       viewer.refreshMarks();
@@ -492,7 +552,19 @@ function registerActions(): void {
       if (!doc) return toast(t("needDoc"), "error");
       const quote = state.pendingQuote;
       state.pendingQuote = null;
-      addNote({ page, body: "", quote });
+      const created = addNote({ page, body: "", quote });
+      if (created) {
+        let snapshot = created;
+        history.push({
+          label: t("undoNote"),
+          undo: () => {
+            // keep whatever the user typed meanwhile, so redo restores it
+            snapshot = state.doc?.marks.notes.find((n) => n.id === created.id) ?? snapshot;
+            removeNote(created.id);
+          },
+          redo: () => restoreNote(snapshot),
+        });
+      }
       setUi({ panel: "notes", panelOpen: true });
       renderPanel();
       window.setTimeout(() => {
@@ -514,20 +586,47 @@ function registerActions(): void {
       }, 60);
     },
     deleteNote: (id) => {
+      const note = state.doc?.marks.notes.find((n) => n.id === id);
       removeNote(id);
+      if (note) {
+        history.push({
+          label: t("undoDeleteNote"),
+          undo: () => restoreNote(note),
+          redo: () => removeNote(note.id),
+        });
+      }
       renderPanel();
     },
     deleteHighlight: (id) => {
+      const highlight = state.doc?.marks.highlights.find((h) => h.id === id);
       removeHighlight(id);
+      if (highlight) {
+        history.push({
+          label: t("undoDeleteHighlight"),
+          undo: () => restoreHighlight(highlight),
+          redo: () => removeHighlight(highlight.id),
+        });
+      }
       viewer.refreshMarks();
       renderPanel();
     },
     clearInk: () => {
       const doc = state.doc;
       if (!doc) return;
+      const page = doc.page;
+      const removed = doc.marks.strokes.filter((s) => s.page === page);
       clearPageInk(doc.page);
+      if (removed.length) {
+        history.push({
+          label: t("undoClear"),
+          undo: () => { restoreStrokes(removed); viewer.refreshMarks(); },
+          redo: () => { removeStrokes(removed.map((s) => s.id)); viewer.refreshMarks(); },
+        });
+      }
       viewer.refreshMarks();
     },
+    undo: () => stepHistory("undo"),
+    redo: () => stepHistory("redo"),
   });
 }
 
@@ -581,6 +680,18 @@ function mountKeyboard(): void {
       event.preventDefault();
       void printCurrentPage();
       return;
+    }
+    // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo annotation edits. Inside a text
+    // field the browser's own undo is left alone. `code` keeps it working on
+    // non-Latin keyboard layouts such as Persian.
+    if (mod && !typing && !event.altKey) {
+      const isZ = event.code === "KeyZ" || event.key.toLowerCase() === "z";
+      const isY = event.code === "KeyY" || event.key.toLowerCase() === "y";
+      if (isZ || isY) {
+        event.preventDefault();
+        actions[isY || event.shiftKey ? "redo" : "undo"]();
+        return;
+      }
     }
     if (typing || isBreaking()) return;
 

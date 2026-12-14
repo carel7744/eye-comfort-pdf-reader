@@ -16,7 +16,8 @@ import type { PDFDocumentProxy, PageViewport, RenderTask } from "pdfjs-dist";
 import type { Rect, Settings, Stroke } from "../core/types";
 import { marksFor } from "../core/store";
 import { clamp, uid } from "../core/utils";
-import { mergeRects } from "../core/geometry";
+import { mergeRects, planCanvas } from "../core/geometry";
+import type { CanvasPlan } from "../core/geometry";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -38,6 +39,8 @@ export interface ViewerHooks {
   onSelection(selection: SelectionInfo | null): void;
   onCreateStroke(stroke: Stroke): void;
   onEraseStroke(id: string): void;
+  /** A pen/eraser gesture finished (pointer released). */
+  onInkGestureEnd?(): void;
   onScaleChange?(scale: number, mode: "width" | "page" | "custom"): void;
 }
 
@@ -58,6 +61,8 @@ interface Slot {
   sizeKnown: boolean;
   /** Scale the pixels in `canvas` were rendered at (0 = nothing rendered). */
   renderedScale: number;
+  /** Pixel plan of the canvas currently in `canvas` (null when empty). */
+  plan: CanvasPlan | null;
   rendered: boolean;
   textRendered: boolean;
   /** Bumped whenever pending work for this slot becomes obsolete. */
@@ -297,7 +302,7 @@ export class Viewer {
       canvas: null, ink: null, text: null,
       width: 0, height: 0,
       size: { w: this.baseWidth, h: this.baseHeight }, sizeKnown: false,
-      renderedScale: 0, rendered: false, textRendered: false,
+      renderedScale: 0, plan: null, rendered: false, textRendered: false,
       gen: 0, task: null, textLayer: null, busy: false, failures: 0,
     };
     placeholder.addEventListener("click", () => {
@@ -356,8 +361,12 @@ export class Viewer {
       slot.wrap.style.height = `${slot.height}px`;
       slot.wrap.style.setProperty("--scale-factor", String(this.scale));
       if (slot.canvas) {
-        slot.canvas.style.width = `${slot.width}px`;
-        slot.canvas.style.height = `${slot.height}px`;
+        // Keep the canvas at the size its pixels were planned for, so one
+        // canvas pixel stays one screen pixel (see planCanvas).
+        const cssW = slot.plan?.exact ? slot.plan.cssW : slot.width;
+        const cssH = slot.plan?.exact ? slot.plan.cssH : slot.height;
+        slot.canvas.style.width = `${cssW}px`;
+        slot.canvas.style.height = `${cssH}px`;
       }
       if (slot.task && slot.renderedScale !== this.scale) {
         slot.gen += 1;
@@ -468,20 +477,20 @@ export class Viewer {
         this.applyLayout();
         return; // layout changed the scale basis for this slot: the pump re-queues it
       }
-      const dpr = outputScale(width, height);
+      const plan = planCanvas(width, height, window.devicePixelRatio || 1);
       fresh = document.createElement("canvas");
       fresh.className = "page__canvas";
-      fresh.width = Math.floor(width * dpr);
-      fresh.height = Math.floor(height * dpr);
-      fresh.style.width = `${slot.width}px`;
-      fresh.style.height = `${slot.height}px`;
+      fresh.width = plan.pixelW;
+      fresh.height = plan.pixelH;
+      fresh.style.width = `${plan.exact ? plan.cssW : slot.width}px`;
+      fresh.style.height = `${plan.exact ? plan.cssH : slot.height}px`;
       const ctx = fresh.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("2D canvas unavailable");
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, fresh.width, fresh.height);
-      const task = page.render({ canvasContext: ctx, viewport, transform: [dpr, 0, 0, dpr, 0, 0] });
+      const task = page.render({ canvasContext: ctx, viewport, transform: [plan.sx, 0, 0, plan.sy, 0, 0] });
       slot.task = task;
       await task.promise;
       if (stale()) return;
@@ -495,6 +504,7 @@ export class Viewer {
         old.height = 0;
       }
       slot.canvas = fresh;
+      slot.plan = plan;
       slot.renderedScale = scale;
       slot.rendered = true;
       slot.failures = 0;
@@ -561,6 +571,7 @@ export class Viewer {
       slot.canvas.height = 0;
       slot.canvas.remove();
       slot.canvas = null;
+      slot.plan = null;
     }
     if (slot.text) {
       slot.text.remove();
@@ -744,6 +755,7 @@ export class Viewer {
         const stroke = { ...this.liveStroke, points: this.livePoints.slice() };
         this.hooks.onCreateStroke(stroke);
       }
+      this.hooks.onInkGestureEnd?.();
       this.liveStroke = null;
       this.livePoints = [];
       this.paintInk(slot, marksFor(slot.index).strokes);
@@ -1061,17 +1073,5 @@ export class Viewer {
   }
 }
 
-
-/**
- * Backing-store scale for a page canvas. Always at least 2x (supersampling
- * keeps small text crisp even on a 100 % display), up to 3x, and reduced only
- * when a single page would exceed the pixel budget.
- */
-export function outputScale(width: number, height: number): number {
-  const wanted = Math.min(3, Math.max(window.devicePixelRatio || 1, 2));
-  const budget = 20_000_000; // pixels per page canvas
-  const fit = Math.sqrt(budget / Math.max(1, width * height));
-  return Math.max(1, Math.min(wanted, fit));
-}
 
 export interface TocNodeLike { title: string; page: number | null; items: TocNodeLike[] }

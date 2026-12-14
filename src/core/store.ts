@@ -353,6 +353,53 @@ export function removeNote(id: string): void {
   emit("marks");
 }
 
+/* -- re-insertion of previously removed marks (used by undo / redo) -- */
+
+export function restoreStrokes(strokes: Stroke[]): void {
+  const bucket = marks();
+  if (!bucket || !strokes.length) return;
+  const have = new Set(bucket.strokes.map((s) => s.id));
+  const fresh = strokes.filter((s) => !have.has(s.id));
+  bucket.strokes = [...bucket.strokes, ...fresh];
+  for (const stroke of fresh) void persist("saveStroke", () => api.saveStroke(stroke));
+  emit("marks");
+}
+
+export function removeStrokes(ids: string[]): void {
+  const bucket = marks();
+  if (!bucket || !ids.length) return;
+  const gone = new Set(ids);
+  bucket.strokes = bucket.strokes.filter((s) => !gone.has(s.id));
+  for (const id of ids) void persist("deleteStroke", () => api.deleteStroke(id));
+  emit("marks");
+}
+
+export function restoreHighlight(highlight: Highlight): void {
+  const bucket = marks();
+  if (!bucket || bucket.highlights.some((h) => h.id === highlight.id)) return;
+  bucket.highlights = [...bucket.highlights, highlight];
+  void persist("saveHighlight", () => api.saveHighlight(highlight));
+  emit("marks");
+}
+
+export function setHighlightColor(id: string, color: string): void {
+  const bucket = marks();
+  const highlight = bucket?.highlights.find((h) => h.id === id);
+  if (!highlight) return;
+  highlight.color = color;
+  highlight.updatedAt = Date.now();
+  void persist("saveHighlight", () => api.saveHighlight(highlight));
+  emit("marks");
+}
+
+export function restoreNote(note: Note): void {
+  const bucket = marks();
+  if (!bucket || bucket.notes.some((n) => n.id === note.id)) return;
+  bucket.notes = [...bucket.notes, note];
+  void persist("saveNote", () => api.saveNote(note));
+  emit("marks");
+}
+
 export async function toggleMarker(kind: MarkerKind): Promise<boolean> {
   const doc = state.doc;
   const bucket = marks();
